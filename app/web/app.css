@@ -213,3 +213,17 @@ label.opt small { display: block; color: var(--muted); }
 /* 検索(YouTube のサイトをアプリ側で重ねて表示する場所) */
 .searchView { flex: 1; min-height: 0; border-radius: 14px; background: rgba(255,255,255,.03); display: flex; align-items: center; justify-content: center; }
 .searchView .empty-note { padding: 0 16px; }
+
+/* 音量(VRのポインターでも操作しやすいよう、ドックいっぱいの太いスライダー) */
+#volBtn svg { fill: none; }
+#volBtn svg path:first-child { fill: currentColor; }
+#volBtn svg { stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+#volBox { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+#volBox[hidden] { display: none; }
+#volRange { width: 340px; height: 44px; accent-color: var(--accent); }
+#volRange::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: rgba(238,240,255,.18); }
+#volRange::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; margin-top: -10px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; }
+#volRange { -webkit-appearance: none; background: transparent; }
+#volText { min-width: 2.5em; text-align: right; font-size: 18px; }
+#dock.volOpen #sync, #dock.volOpen #urlPill { display: none; }
+#volRange { border: none; padding: 0; min-height: 0; }

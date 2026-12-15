@@ -87,6 +87,13 @@
           <div id="dock">
             <button id="playBtn" class="round primary" aria-label="再生/一時停止"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4l13 8-13 8z"/></svg></button>
             <button id="skipBtn" class="round" aria-label="次の動画へ" title="次の動画へ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7zM17 5h2.5v14H17z"/></svg></button>
+            <button id="volBtn" class="round" aria-label="音量" title="音量"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="volWave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+            <div id="volBox" hidden>
+              <button id="muteBtn" class="ghost small">消音</button>
+              <input id="volRange" type="range" min="0" max="100" step="1" aria-label="音量">
+              <b id="volText"></b>
+              <button id="volClose" class="ghost small">閉じる</button>
+            </div>
             <span id="sync" class="sync" title=""><i></i><span>待機中</span></span>
             <div id="urlPill">
               <button id="urlOpen" class="ghostPill">＋ URLを貼る</button>

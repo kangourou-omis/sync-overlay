@@ -46,6 +46,7 @@ internal sealed class Options
     // 例: --web http://127.0.0.1:8787(ローカル開発サーバーから配信)
     public string? Web { get; }
     public string? ClickAt { get; }   // 調査用: "x,y,待ちミリ秒"
+    public bool NoVr { get; }        // VR表示を使わない(1台で2つ起動して試すとき、片方だけVRに出す)
     public bool AdLog { get; }                 // 調査用: 広告に関係する通信を記録する
     public bool NoTrackingPrevention { get; }  // 調査用: WebView2 の追跡防止を切る   // 確認用: 手首のチップの絵をPNGで保存する     // 確認用: VRへ送る範囲(切り抜き後)を起動12秒後にPNGで保存する
 
@@ -64,6 +65,7 @@ internal sealed class Options
                 case "--page": Page = args[++i]; break;
                 case "--web": Web = args[++i]; break;
                 case "--clickat": ClickAt = args[++i]; break;
+                case "--novr": NoVr = args[++i] == "1"; break;
                 case "--adlog": AdLog = args[++i] == "1"; break;
                 case "--tracking": NoTrackingPrevention = args[++i] == "off"; break;
             }
@@ -127,7 +129,7 @@ internal sealed class MainForm : Form
 
         // VR表示(SteamVR が動いている時だけ。SteamVR を勝手に起動することはしない)
         var search = new SearchView(this, env, script => core.ExecuteScriptAsync(script));
-        _vr = new VrManager(this, _opt.Profile, core, search);
+        _vr = new VrManager(this, _opt.Profile, core, search, _opt.NoVr);
         if (_opt.ChipShot is { } chip) _vr.SaveChipPng(chip);
 
         // 画面の配信元(公開版は実在するドメイン。未指定ならアプリ内の仮想ドメイン)

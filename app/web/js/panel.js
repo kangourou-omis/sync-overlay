@@ -127,6 +127,32 @@
     $("urlOpen").disabled = !R.can("add");
   }
   $("playBtn").onclick = () => R.togglePlay();
+
+  // ---- 音量: ドックのスピーカーを押すと、ドックが大きなスライダーに変わる ----
+  let volBefore = 70;
+  function renderVol() {
+    const v = SO.settings.get().volume;
+    $("volRange").value = v;
+    $("volText").textContent = v;
+    $("muteBtn").textContent = v === 0 ? "消音を戻す" : "消音";
+    $("volWave").style.display = v === 0 ? "none" : "";
+  }
+  const setVolOpen = (open) => {
+    $("dock").classList.toggle("volOpen", open);
+    $("volBox").hidden = !open;
+    $("volBtn").setAttribute("aria-pressed", open);
+    renderVol();
+  };
+  $("volBtn").onclick = () => setVolOpen($("volBox").hidden);
+  $("volClose").onclick = () => setVolOpen(false);
+  $("volRange").addEventListener("input", () => SO.settings.set({ volume: Number($("volRange").value) }));
+  $("muteBtn").onclick = () => {
+    const v = SO.settings.get().volume;
+    if (v > 0) { volBefore = v; SO.settings.set({ volume: 0 }); } else SO.settings.set({ volume: volBefore || 50 });
+  };
+  SO.settings.onChange(renderVol);
+  R.on("lobby", () => setVolOpen(false));
+  renderVol();
   $("skipBtn").onclick = () => R.send({ t: "skip" });
 
   // そろい具合を色と言葉で(秒数は詳しく見たい人向けにマウスを乗せると出す)

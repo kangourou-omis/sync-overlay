@@ -40,9 +40,12 @@
   // C# は VR のポインターで押した直後に vrClicked() を呼ぶ。そのとき文字の欄が選ばれていたらキーボードを出す。
   let kbTarget = null;
   const isText = (e) => e && ((e.tagName === "INPUT" && /^(text|search|url|)$/.test(e.type)) || e.tagName === "TEXTAREA");
+  // 直前に押したもの(文字の欄を押したときだけキーボードを出す。前に選んだ欄が残っているだけなら出さない)
+  let lastDown = null;
+  document.addEventListener("pointerdown", (e) => { lastDown = e.target; }, true);
   app.vrClicked = () => {
     const e = document.activeElement;
-    if (!isText(e) || e === kbTarget) return;
+    if (!isText(e) || e === kbTarget || !(lastDown && (lastDown === e || e.contains(lastDown) || lastDown.contains?.(e)))) return;
     kbTarget = e;
     post({ op: "keyboard", text: e.value || "", desc: e.placeholder || e.getAttribute("aria-label") || "" });
   };
@@ -72,6 +75,8 @@
     lastRect = ""; tickRect();
   });
   app.searchPick = (videoId) => SO.pickVideo(videoId);
+  // 検索結果(YouTube のサイト)の欄にVRのキーボードで入力したとき、部屋の検索欄にも同じ言葉を入れる
+  app.vrSearchText = (t) => { $("searchQ").value = t; };
 
   // 検索結果を重ねる場所を C# へ伝える。メニューや通知が出ている間は隠す(ページの上に重なってしまうため)
   let lastRect = "";

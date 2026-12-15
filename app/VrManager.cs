@@ -47,8 +47,11 @@ internal sealed class VrManager : IDisposable
     private TaskCompletionSource<ID3D11Texture2D>? _shotWait;
     private (string title, string sub, string lamp) _chipInfo = ("Sync Overlay", "", "idle");
 
-    public VrManager(Form form, string profile, CoreWebView2 core, SearchView search)
+    private readonly bool _disabled; // 起動オプションでVR表示を使わない(1台で2つ起動して試すとき用)
+
+    public VrManager(Form form, string profile, CoreWebView2 core, SearchView search, bool disabled = false)
     {
+        _disabled = disabled;
         _form = form;
         _core = core;
         _search = search;
@@ -76,7 +79,7 @@ internal sealed class VrManager : IDisposable
                 case "config":
                     var c = new VrConfig
                     {
-                        Enabled = r.GetProperty("enabled").GetBoolean(),
+                        Enabled = !_disabled && r.GetProperty("enabled").GetBoolean(),
                         Width = r.GetProperty("width").GetSingle(),
                         Distance = r.GetProperty("distance").GetSingle(),
                         Height = r.GetProperty("height").GetSingle(),
@@ -112,8 +115,11 @@ internal sealed class VrManager : IDisposable
                     break;
                 case "keyboard":
                     lock (_gate)
-                        if (_overlay != null && _screenOpen)
-                            _overlay.ShowKeyboard(r.GetProperty("text").GetString() ?? "", r.GetProperty("desc").GetString() ?? "");
+                    {
+                        if (_overlay == null || !_screenOpen) break;
+                        _kbForSearch = false;
+                        _overlay.ShowKeyboard(r.GetProperty("text").GetString() ?? "", r.GetProperty("desc").GetString() ?? "");
+                    }
                     break;
                 case "search":
                     _search.Search(r.GetProperty("q").GetString() ?? "");
@@ -311,6 +317,7 @@ internal sealed class VrManager : IDisposable
         var last = sw.Elapsed.TotalSeconds;
         Hand? active = null; // 最後に操作した手(両手で指しているときはこちらを優先)
         var widthChanged = false;
+        (bool on, float dist, float width, Vector3 mid, HmdMatrix34_t mat) two = default;
 
         while (!_stopLoop)
         {
@@ -325,8 +332,23 @@ internal sealed class VrManager : IDisposable
                     if (_overlay == null || _chip == null || _cursor == null) continue;
                     var ev = _overlay.PumpEvents();
                     if (ev.Quit) { _quit = true; UI(Tick); return; }
-                    if (ev.KeyboardDone != null) { var t = JsonSerializer.Serialize(ev.KeyboardDone); UI(() => _ = Run($"window.app?.vrKeyboard?.({t})")); }
-                    else if (ev.KeyboardClosed) UI(() => _ = Run("window.app?.vrKeyboardClosed?.()"));
+                    if (ev.KeyboardDone != null)
+                    {
+                        var text = ev.KeyboardDone;
+                        var t = JsonSerializer.Serialize(text);
+                        if (_kbForSearch)
+                        {
+                            // 検索結果の欄に入力した → その言葉で検索し直し、部屋の検索欄にも同じ言葉を入れる
+                            UI(() =>
+                            {
+                                if (text.Trim().Length > 0) _search.Search(text.Trim());
+                                _ = Run($"window.app?.vrSearchText?.({t})");
+                            });
+                        }
+                        else UI(() => _ = Run($"window.app?.vrKeyboard?.({t})"));
+                        _kbForSearch = false;
+                    }
+                    else if (ev.KeyboardClosed) { _kbForSearch = false; UI(() => _ = Run("window.app?.vrKeyboardClosed?.()")); }
 
                     // 手首のチップ: 左コントローラーにくっつける
                     var left = OpenVR.System.GetTrackedDeviceIndexForControllerRole(ETrackedControllerRole.LeftHand);
@@ -371,7 +393,7 @@ internal sealed class VrManager : IDisposable
                         if (h.Pressing) h.Target = 1;
                         if (h.Target != prevTarget && h.Target != 0) _input.Buzz(h.Right);
 
-                        HandleHand(h, dt, ref active, ref widthChanged);
+                        HandleHand(h, h == hands[0] ? hands[1] : hands[0], dt, ref active);
 
                         if (h.Target != 0 && (cursorAt == null || h == active))
                         {
@@ -384,6 +406,28 @@ internal sealed class VrManager : IDisposable
                         h.PrevClick = h.S.Click;
                         h.PrevGrab = h.S.Grab;
                     }
+                    // 両手でつかんでいる: 手の間の距離に合わせて大きさを変え、両手の真ん中に合わせて動かす(向きはそのまま)
+                    if (hands[0].Grabbing && hands[1].Grabbing && hands[0].S.Valid && hands[1].S.Valid)
+                    {
+                        var mid = (hands[0].S.Origin + hands[1].S.Origin) / 2;
+                        var dist = Vector3.Distance(hands[0].S.Origin, hands[1].S.Origin);
+                        if (!two.on)
+                            two = (true, Math.Max(dist, 0.05f), _overlay.Width, mid, _overlay.Transform);
+                        var scale = dist / two.dist;
+                        var w = Math.Clamp(two.width * scale, 0.5f, 4f);
+                        scale = w / two.width;
+                        _overlay.SetWidth(w);
+                        _overlay.SetTransform(VrMath.WithPos(two.mat, mid + (VrMath.Pos(two.mat) - two.mid) * scale));
+                        widthChanged = true;
+                    }
+                    else if (two.on)
+                    {
+                        // 片手を離した: 残った手で、そのままの位置から持ち続ける
+                        two.on = false;
+                        foreach (var h in hands)
+                            if (h.Grabbing) h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay.Transform);
+                    }
+
                     if (cursorAt is { } cm)
                     {
                         _cursor.SetWidth(Math.Clamp(0.006f + cursorDist * 0.008f, 0.008f, 0.04f));
@@ -405,15 +449,15 @@ internal sealed class VrManager : IDisposable
     }
 
     /// <summary>1本の手の操作(_gate の中で呼ぶ)</summary>
-    private void HandleHand(Hand h, float dt, ref Hand? active, ref bool widthChanged)
+    private void HandleHand(Hand h, Hand other, float dt, ref Hand? active)
     {
         var clickDown = h.S.Click && !h.PrevClick;
         var clickUp = !h.S.Click && h.PrevClick;
         var grabDown = h.S.Grab && !h.PrevGrab;
         var grabUp = !h.S.Grab && h.PrevGrab;
 
-        // つかむ: グリップで画面を持って動かす。つかんでいる間スティック上下で大きさ
-        if (grabDown && h.Target == 1 && !h.Pressing)
+        // つかむ: グリップで画面を持って動かす。両手でつかむと、手の間の距離で大きさが変わる(両手の処理は Loop 側)
+        if (grabDown && !h.Pressing && (h.Target == 1 || other.Grabbing))
         {
             h.Grabbing = true;
             h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay!.Transform);
@@ -424,12 +468,7 @@ internal sealed class VrManager : IDisposable
             if (grabUp || !h.S.Grab) h.Grabbing = false;
             else
             {
-                _overlay!.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
-                if (MathF.Abs(h.S.Stick.Y) > 0.25f)
-                {
-                    _overlay.SetWidth(_overlay.Width * (1 + h.S.Stick.Y * 0.9f * dt));
-                    widthChanged = true;
-                }
+                if (!other.Grabbing) _overlay!.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
                 return;
             }
         }
@@ -458,7 +497,7 @@ internal sealed class VrManager : IDisposable
                 {
                     h.Pressing = false;
                     Mouse("mouseReleased", at, 0);
-                    UI(() => _ = Run("window.app?.vrClicked?.()"));
+                    UI(AfterClick);
                 }
                 else if (h.Dragging) Mouse("mouseMoved", at, 1);
                 return;
@@ -473,7 +512,30 @@ internal sealed class VrManager : IDisposable
 
     // ---- ページへのマウス操作(DevTools Protocol。ウィンドウが前面になくても届く) ----
 
-    private CoreWebView2? _pressCore;
+    private CoreWebView2? _pressCore, _lastClickCore;
+    private bool _kbForSearch; // 今出しているキーボードが検索結果(YouTube のサイト)の欄のためのものか
+
+    /// <summary>VRのポインターで押した直後: 文字の欄を押していたら SteamVR のキーボードを出す。</summary>
+    private async void AfterClick()
+    {
+        try
+        {
+            if (_lastClickCore == _core) { _ = Run("window.app?.vrClicked?.()"); return; }
+            if (_lastClickCore == null || _lastClickCore != _search.Core) return;
+            await Task.Delay(120); // 押したことで欄が選ばれるのを待つ
+            var json = await _lastClickCore.ExecuteScriptAsync(
+                "(() => { const e = document.activeElement; return e && e.tagName === 'INPUT' && /^(text|search|)$/.test(e.type) ? e.value : null; })()");
+            if (json == "null") return;
+            var text = JsonSerializer.Deserialize<string>(json) ?? "";
+            lock (_gate)
+            {
+                if (_overlay == null || !_screenOpen) return;
+                _kbForSearch = true;
+                _overlay.ShowKeyboard(text, "YouTube で検索");
+            }
+        }
+        catch (Exception e) { Program.Log("after click error: " + e.Message); }
+    }
     private Point _pressOffset;
 
     private void Mouse(string type, Vector2 px, int buttons)
@@ -522,7 +584,7 @@ internal sealed class VrManager : IDisposable
         else { core = _core; offset = Point.Empty; }
 
         if (type == "mousePressed") { _pressCore = core; _pressOffset = offset; }
-        if (type == "mouseReleased") _pressCore = null;
+        if (type == "mouseReleased") { _lastClickCore = _pressCore ?? core; _pressCore = null; }
         return (core, new Vector2((px.X - offset.X) / scale, (px.Y - offset.Y) / scale));
     }
 
