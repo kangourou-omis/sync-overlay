@@ -208,7 +208,7 @@ internal sealed class VrManager : IDisposable
                     _chip = new RawOverlay($"io.github.syncoverlay.{_key}.chip", "Sync Overlay (wrist)", ChipWidth, 10);
                     _cursor = new RawOverlay($"io.github.syncoverlay.{_key}.cursor", "Sync Overlay (pointer)", 0.02f, 20);
                     using (var bmp = VrArt.Cursor()) _cursor.SetImage(bmp);
-                    _kb = new VrKeyboard(new RawOverlay($"io.github.syncoverlay.{_key}.keyboard", "Sync Overlay (keyboard)", VrKeyboard.WidthMeters, 15));
+                    _kb = new VrKeyboard(new RawOverlay($"io.github.syncoverlay.{_key}.keyboard", "Sync Overlay (keyboard)", VrKeyboard.WidthMeters, 15), () => _cap);
                     _input = VrInput.TryCreate();
                 }
             }
@@ -293,7 +293,7 @@ internal sealed class VrManager : IDisposable
     {
         if (_chip == null) return;
         using var bmp = VrArt.Chip(_chipInfo.title, _chipInfo.sub, _chipInfo.lamp, _screenOpen);
-        _chip.SetImage(bmp);
+        _chip.SetImage(bmp, _cap);
     }
 
     // ---- 入力のループ(専用スレッド、約60回/秒) ----

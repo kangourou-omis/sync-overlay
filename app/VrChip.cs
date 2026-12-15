@@ -3,6 +3,8 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Numerics;
 using Valve.VR;
+using Vortice.Direct3D11;
+using Vortice.DXGI;
 
 namespace SyncOverlay;
 
@@ -12,6 +14,8 @@ internal sealed class RawOverlay : IDisposable
     public ulong Handle;
     public float Width;
     public float Aspect = 1; // 高さ/幅
+    private ID3D11Texture2D? _tex;
+    private int _tw, _th;
 
     public RawOverlay(string key, string name, float width, uint sortOrder)
     {
@@ -23,6 +27,37 @@ internal sealed class RawOverlay : IDisposable
     }
 
     public void SetWidth(float w) { Width = w; OpenVR.Overlay.SetOverlayWidthInMeters(Handle, w); }
+
+    /// <summary>
+    /// 絵を差し替える。cap(GPU)があればテクスチャを書き換えて送る(SetOverlayRaw は差し替えのたびに一瞬消えてちらつくため)。
+    /// </summary>
+    public void SetImage(Bitmap bmp, WindowCapture? cap)
+    {
+        if (cap == null) { SetImage(bmp); return; }
+        Aspect = (float)bmp.Height / bmp.Width;
+        var bits = bmp.LockBits(new Rectangle(0, 0, bmp.Width, bmp.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            lock (cap.ContextLock)
+            {
+                if (_tex == null || _tw != bmp.Width || _th != bmp.Height)
+                {
+                    _tex?.Dispose();
+                    _tw = bmp.Width; _th = bmp.Height;
+                    _tex = cap.Device.CreateTexture2D(new Texture2DDescription(
+                        Format.B8G8R8A8_UNorm, (uint)_tw, (uint)_th, 1, 1,
+                        BindFlags.ShaderResource | BindFlags.RenderTarget,
+                        ResourceUsage.Default, CpuAccessFlags.None, 1, 0, ResourceOptionFlags.Shared));
+                }
+                cap.Context.UpdateSubresource(_tex, 0, null, bits.Scan0, (uint)bits.Stride, 0);
+                cap.Context.Flush();
+            }
+        }
+        finally { bmp.UnlockBits(bits); }
+        var t = new Texture_t { handle = _tex!.NativePointer, eType = ETextureType.DirectX, eColorSpace = EColorSpace.Auto };
+        var e = OpenVR.Overlay.SetOverlayTexture(Handle, ref t);
+        if (e != EVROverlayError.None) Program.Log("SetOverlayTexture(raw) error: " + e);
+    }
 
     public unsafe void SetImage(Bitmap bmp)
     {
@@ -64,6 +99,7 @@ internal sealed class RawOverlay : IDisposable
     {
         try { if (Handle != 0) OpenVR.Overlay?.DestroyOverlay(Handle); } catch { /* SteamVR 終了済み */ }
         Handle = 0;
+        _tex?.Dispose(); _tex = null;
     }
 }
 

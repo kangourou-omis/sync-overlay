@@ -39,9 +39,12 @@ internal sealed class VrKeyboard : IDisposable
     /// <summary>何のための入力か(呼び出し側が使う目印)</summary>
     public object? Tag { get; private set; }
 
-    public VrKeyboard(RawOverlay? ov)
+    private readonly Func<WindowCapture?>? _gpu;
+
+    public VrKeyboard(RawOverlay? ov, Func<WindowCapture?>? gpu = null)
     {
         _ov = ov;
+        _gpu = gpu;
         BuildLayout();
     }
 
@@ -261,7 +264,7 @@ internal sealed class VrKeyboard : IDisposable
     {
         if (_ov == null) return;
         using var bmp = Draw();
-        _ov.SetImage(bmp);
+        _ov.SetImage(bmp, _gpu?.Invoke());
     }
 
     public Bitmap Draw()
