@@ -20,3 +20,10 @@ class_name = "User"
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["User"]
+
+# アプリの画面(app/web)も同じ Worker から配る。
+# YouTube のプレイヤーを「実在するドメインのページ」に埋め込むため(アプリ内だけの仮想ドメインでは広告が配信されない)。
+# 静的ファイルの配信は無料プランでも回数無制限・無料。/rooms/・/users/ は Worker(同期サーバー)が受け持つ。
+[assets]
+directory = "../app/web"
+not_found_handling = "none"

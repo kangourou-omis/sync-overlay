@@ -42,6 +42,9 @@ internal sealed class Options
     public string? VrShot { get; }
     public string? ChipShot { get; }
     public string Page { get; } = "index.html"; // 調査用: 別のページを開く
+    // 画面の配信元。公開版では実在するドメイン(同期サーバーと同じ Worker)を既定にする予定。
+    // 例: --web http://127.0.0.1:8787(ローカル開発サーバーから配信)
+    public string? Web { get; }
     public string? ClickAt { get; }   // 調査用: "x,y,待ちミリ秒"
     public bool AdLog { get; }                 // 調査用: 広告に関係する通信を記録する
     public bool NoTrackingPrevention { get; }  // 調査用: WebView2 の追跡防止を切る   // 確認用: 手首のチップの絵をPNGで保存する     // 確認用: VRへ送る範囲(切り抜き後)を起動12秒後にPNGで保存する
@@ -59,6 +62,7 @@ internal sealed class Options
                 case "--vrshot": VrShot = args[++i]; break;
                 case "--chipshot": ChipShot = args[++i]; break;
                 case "--page": Page = args[++i]; break;
+                case "--web": Web = args[++i]; break;
                 case "--clickat": ClickAt = args[++i]; break;
                 case "--adlog": AdLog = args[++i] == "1"; break;
                 case "--tracking": NoTrackingPrevention = args[++i] == "off"; break;
@@ -126,8 +130,14 @@ internal sealed class MainForm : Form
         _vr = new VrManager(this, _opt.Profile, core, search);
         if (_opt.ChipShot is { } chip) _vr.SaveChipPng(chip);
 
+        // 画面の配信元(公開版は実在するドメイン。未指定ならアプリ内の仮想ドメイン)
+        var webBase = _opt.Web?.TrimEnd('/') ?? $"https://{Program.AppHost}";
+        var webOrigin = new Uri(webBase).GetLeftPart(UriPartial.Authority);
+
         core.WebMessageReceived += (_, e) =>
         {
+            // 自分たちの画面以外(万一ほかのサイトへ移動した場合など)からの知らせは受け付けない
+            if (!e.Source.StartsWith(webOrigin + "/", StringComparison.OrdinalIgnoreCase)) return;
             var m = e.TryGetWebMessageAsString();
             if (m.StartsWith("{\"cmd\":\"vr\"")) _vr.OnPageMessage(m);
             else Log(m);
@@ -140,7 +150,23 @@ internal sealed class MainForm : Form
 
         var q = $"server={Uri.EscapeDataString(_opt.Server)}";
         if (_opt.Query.Length > 0) q += "&" + _opt.Query;
-        core.Navigate($"https://{Program.AppHost}/{_opt.Page}?{q}");
+        // 画面の外(YouTube の動画ページなど)へ移動してしまったら、既定のブラウザで開いて画面はそのまま
+        core.NavigationStarting += (_, e) =>
+        {
+            if (e.Uri.StartsWith(webOrigin + "/", StringComparison.OrdinalIgnoreCase)) return;
+            e.Cancel = true;
+            if (e.Uri.StartsWith("https://") || e.Uri.StartsWith("http://"))
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { }
+        };
+        // プレイヤーの YouTube ロゴなどから開く新しいウィンドウも、既定のブラウザで開く
+        core.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            if (e.Uri.StartsWith("https://"))
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { }
+        };
+        var page = _opt.Page == "index.html" && _opt.Web != null ? "" : _opt.Page;
+        core.Navigate($"{webBase}/{page}?{q}");
 
         if (_opt.ClickAt is { } ca)
         {

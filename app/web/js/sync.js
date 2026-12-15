@@ -57,6 +57,7 @@ window.SO = window.SO || {};
   let player = null;
   let playerReady = false;
   let loadedVideoId = null;
+  let failedVideoId = null; // 再生できなかった動画(埋め込み不可など)。合わせ直しを繰り返さない
   let suppressUntil = 0;
   let lastSeekAt = 0;
   let hidden = false;
@@ -170,6 +171,7 @@ window.SO = window.SO || {};
         onStateChange: onPlayerState,
         onError: (e) => {
           log(`player error ${e.data}`);
+          failedVideoId = loadedVideoId;
           // 101/150: 埋め込みが許可されていない動画(年齢制限なども含む)
           if (e.data === 101 || e.data === 150) {
             $("empty").hidden = false;
@@ -220,6 +222,7 @@ window.SO = window.SO || {};
     const pos = expectedPos();
     if (loadedVideoId !== st.videoId) {
       loadedVideoId = st.videoId;
+      failedVideoId = null;
       lastSeekAt = Date.now();
       prevTick = null;
       startSettling("seek");
@@ -254,7 +257,7 @@ window.SO = window.SO || {};
   // 再生/停止の状態と位置を、部屋の状態に合わせる
   function enforce(force) {
     const s = R.state;
-    if (!s || !s.videoId || !playerReady || loadedVideoId !== s.videoId) return;
+    if (!s || !s.videoId || !playerReady || loadedVideoId !== s.videoId || failedVideoId === s.videoId) return;
     const ps = player.getPlayerState();
     if (ps === PS.ENDED && s.playing) return reportEnded(); // 最後まで来た → 次の曲へ(サーバーが判断)
     const want = s.playing && !hidden;
