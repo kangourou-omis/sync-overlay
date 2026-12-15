@@ -100,29 +100,39 @@ internal sealed class VrKeyboard : IDisposable
         _ov?.Show(false);
     }
 
+    // 頭(水平にした向き)から見たキーボードの置き場所。つかんで動かすと更新し、次に開いたときもそこに出す。
+    // 既定: 顔の正面 0.6m・0.35m 下。手前の縁を下げ、板の面がこちらを向くよう傾ける
+    private HmdMatrix34_t _rel = VrMath.RotX(-35, new Vector3(0, -0.35f, -0.6f));
+
+    private static bool HeadFrame(out HmdMatrix34_t frame)
+    {
+        frame = VrMath.Identity;
+        if (!VrOverlay.HeadPose(out var m)) return false;
+        float fx = -m.m2, fz = -m.m10;
+        var len = MathF.Sqrt(fx * fx + fz * fz);
+        if (len < 1e-3f) { fx = 0; fz = -1; } else { fx /= len; fz /= len; }
+        frame = new HmdMatrix34_t { m0 = -fz, m2 = -fx, m5 = 1, m8 = fx, m10 = -fz, m3 = m.m3, m7 = m.m7, m11 = m.m11 };
+        return true;
+    }
+
     private void Place()
     {
-        if (!VrOverlay.HeadPose(out var m))
-        {
-            Transform = VrMath.RotX(-35, new Vector3(0, 1.1f, -0.5f));
-        }
-        else
-        {
-            var head = VrMath.Pos(m);
-            float fx = -m.m2, fz = -m.m10;
-            var len = MathF.Sqrt(fx * fx + fz * fz);
-            if (len < 1e-3f) { fx = 0; fz = -1; } else { fx /= len; fz /= len; }
-            var yaw = new HmdMatrix34_t { m0 = -fz, m2 = -fx, m5 = 1, m8 = fx, m10 = -fz };
-            // 顔の正面 0.5m・0.38m 下。手前の縁を下げ、板の面がこちらを向くよう傾ける
-            var tilt = VrMath.RotX(-35, Vector3.Zero);
-            var at = head + new Vector3(fx, 0, fz) * 0.5f + new Vector3(0, -0.38f, 0);
-            Transform = VrMath.WithPos(VrMath.Mul(yaw, tilt), at);
-        }
-        if (_ov != null)
-        {
-            _ov.SetWidth(WidthMeters);
-            _ov.SetAbsolute(Transform);
-        }
+        if (HeadFrame(out var f)) SetTransform(VrMath.Mul(f, _rel));
+        else SetTransform(VrMath.Mul(VrMath.WithPos(VrMath.Identity, new Vector3(0, 1.5f, 0)), _rel));
+        _ov?.SetWidth(WidthMeters);
+    }
+
+    /// <summary>つかんで動かしている間の置き場所</summary>
+    public void SetTransform(HmdMatrix34_t m)
+    {
+        Transform = m;
+        _ov?.SetAbsolute(m);
+    }
+
+    /// <summary>離したとき: 今の場所を頭からの位置として覚える</summary>
+    public void RememberPlacement()
+    {
+        if (HeadFrame(out var f)) _rel = VrMath.Mul(VrMath.InvRigid(f), Transform);
     }
 
     // ---- 指す/押す ----

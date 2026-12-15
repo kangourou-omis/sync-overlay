@@ -14,7 +14,7 @@ namespace SyncOverlay;
 /// ・SteamVR が「すでに」動いている時だけオーバーレイを出す(こちらから SteamVR を起動しない)
 /// ・左手首に小さなチップ。指してトリガーで大きな画面を開く/閉じる(閉じている間は自分の動画だけ一時停止)
 /// ・大きな画面はコントローラーで指して操作(トリガー=クリック、スティック=スクロール、グリップ=つかんで移動、両手でつかむと大きさ)
-/// ・文字の欄を押すと自前のキーボードを出す(SteamVR のキーボードは打鍵音が大きいため使わない)
+/// ・文字の欄を押すと自前のキーボードを出す(SteamVR のキーボードは打鍵音が大きいため使わない。グリップでつかんで動かせる)
 /// ・SteamVR が終了したら片付け、また起動されたら出し直す
 /// </summary>
 internal sealed class VrManager : IDisposable
@@ -310,6 +310,7 @@ internal sealed class VrManager : IDisposable
         public Vector2 PressPx;
         public bool Dragging;
         public bool Grabbing;
+        public bool GrabbingKb;      // キーボードをつかんでいる
         public HmdMatrix34_t GrabOffset;
     }
 
@@ -454,6 +455,27 @@ internal sealed class VrManager : IDisposable
         var clickUp = !h.S.Click && h.PrevClick;
         var grabDown = h.S.Grab && !h.PrevGrab;
         var grabUp = !h.S.Grab && h.PrevGrab;
+
+        // キーボードをつかむ: グリップで持って動かす。離した場所を覚え、次に開いたときもそこに出す
+        if (grabDown && h.Target == 3 && _kb is { IsOpen: true } && !h.Pressing)
+        {
+            h.GrabbingKb = true;
+            h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _kb.Transform);
+            active = h;
+        }
+        if (h.GrabbingKb)
+        {
+            if (!h.S.Grab || _kb is not { IsOpen: true })
+            {
+                h.GrabbingKb = false;
+                _kb?.RememberPlacement();
+            }
+            else
+            {
+                _kb.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
+                return;
+            }
+        }
 
         // つかむ: グリップで画面を持って動かす。両手でつかむと、手の間の距離で大きさが変わる(両手の処理は Loop 側)
         if (grabDown && !h.Pressing && (h.Target == 1 || other.Grabbing))
