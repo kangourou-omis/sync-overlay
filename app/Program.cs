@@ -40,7 +40,11 @@ internal sealed class Options
     public string Query { get; } = "";
     public string? Screenshot { get; } // 確認用: 起動15秒後に画面をPNGで保存する
     public string? VrShot { get; }
-    public string? ChipShot { get; }   // 確認用: 手首のチップの絵をPNGで保存する     // 確認用: VRへ送る範囲(切り抜き後)を起動12秒後にPNGで保存する
+    public string? ChipShot { get; }
+    public string Page { get; } = "index.html"; // 調査用: 別のページを開く
+    public string? ClickAt { get; }   // 調査用: "x,y,待ちミリ秒"
+    public bool AdLog { get; }                 // 調査用: 広告に関係する通信を記録する
+    public bool NoTrackingPrevention { get; }  // 調査用: WebView2 の追跡防止を切る   // 確認用: 手首のチップの絵をPNGで保存する     // 確認用: VRへ送る範囲(切り抜き後)を起動12秒後にPNGで保存する
 
     public Options(string[] args)
     {
@@ -54,6 +58,10 @@ internal sealed class Options
                 case "--screenshot": Screenshot = args[++i]; break;
                 case "--vrshot": VrShot = args[++i]; break;
                 case "--chipshot": ChipShot = args[++i]; break;
+                case "--page": Page = args[++i]; break;
+                case "--clickat": ClickAt = args[++i]; break;
+                case "--adlog": AdLog = args[++i] == "1"; break;
+                case "--tracking": NoTrackingPrevention = args[++i] == "off"; break;
             }
         }
     }
@@ -90,10 +98,26 @@ internal sealed class MainForm : Form
         // (視聴者は自分で部屋に参加している=同意している。プレイヤーは画面に表示されている時だけ再生する)
         var env = await CoreWebView2Environment.CreateAsync(
             userDataFolder: dataDir,
-            options: new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
+            options: new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required")
+            {
+                EnableTrackingPrevention = !_opt.NoTrackingPrevention,
+            });
         await _web.EnsureCoreWebView2Async(env);
         var core = _web.CoreWebView2;
         core.Settings.AreDevToolsEnabled = true;
+        // 調査用: 広告に関係する通信を記録する(アドレスの場所だけ。中身や個人に関わる値は残さない)
+        if (_opt.AdLog)
+        {
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+            core.WebResourceRequested += (_, e) =>
+            {
+                if (!Uri.TryCreate(e.Request.Uri, UriKind.Absolute, out var u)) return;
+                var p = u.AbsolutePath;
+                if (u.Host.Contains("doubleclick") || u.Host.Contains("googlesyndication") || u.Host.Contains("googleadservices")
+                    || p.Contains("/pagead/") || p.Contains("/api/stats/ads") || p.Contains("/ptracking") || p.Contains("ad_break"))
+                    Log($"ADREQ {u.Host}{p}");
+            };
+        }
         core.SetVirtualHostNameToFolderMapping(Program.AppHost,
             Path.Combine(AppContext.BaseDirectory, "web"), CoreWebView2HostResourceAccessKind.Allow);
 
@@ -116,7 +140,20 @@ internal sealed class MainForm : Form
 
         var q = $"server={Uri.EscapeDataString(_opt.Server)}";
         if (_opt.Query.Length > 0) q += "&" + _opt.Query;
-        core.Navigate($"https://{Program.AppHost}/index.html?{q}");
+        core.Navigate($"https://{Program.AppHost}/{_opt.Page}?{q}");
+
+        if (_opt.ClickAt is { } ca)
+        {
+            // 調査用: 指定時間後に指定位置をクリックする(本物のクリックとして扱われる)
+            var a = ca.Split(',').Select(double.Parse).ToArray();
+            _ = Task.Delay((int)a[2]).ContinueWith(async _ =>
+            {
+                foreach (var t in new[] { "mousePressed", "mouseReleased" })
+                    await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                        $"{{\"type\":\"{t}\",\"x\":{a[0]},\"y\":{a[1]},\"button\":\"left\",\"buttons\":1,\"clickCount\":1}}");
+                Log("clicked " + ca);
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
 
         if (_opt.VrShot is { } vshot) _ = _vr.SaveShotAsync(vshot, 12000);
 
