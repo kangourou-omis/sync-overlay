@@ -69,13 +69,40 @@ window.SO = window.SO || {};
   };
 
   // ---- 設定 ----
-  const DEF = { volume: 70, defaultMode: "open", showPhotos: true };
+  const DEF = {
+    volume: 70, defaultMode: "open", showPhotos: true,
+    vrEnabled: true, vrWidth: 1.6, vrDistance: 1.5, vrHeight: -0.1, // VR表示: 横幅(m)・距離(m)・目の高さからのずれ(m)
+  };
   const setListeners = [];
   SO.settings = {
     get() { return { ...DEF, ...load("settings", {}) }; },
     set(patch) { const v = { ...SO.settings.get(), ...patch }; save("settings", v); setListeners.forEach((f) => f(v)); },
     onChange(f) { setListeners.push(f); },
   };
+
+  // ---- VR表示(デスクトップアプリの C# 側とやりとり) ----
+  // 状態: unavailable(ブラウザ版) / disabled / waiting(SteamVR 待ち) / on / hidden(最小化中) / error
+  const vrListeners = [];
+  const post = (o) => { try { window.chrome?.webview?.postMessage(JSON.stringify({ cmd: "vr", ...o })); } catch {} };
+  SO.vr = {
+    status: { state: window.chrome?.webview ? "waiting" : "unavailable", message: "" },
+    onChange(f) { vrListeners.push(f); },
+    summon() { post({ op: "summon" }); },
+    sendConfig() {
+      const s = SO.settings.get();
+      post({ op: "config", enabled: s.vrEnabled, width: s.vrWidth, distance: s.vrDistance, height: s.vrHeight });
+    },
+  };
+  (window.app ||= {}).vrStatus = (st) => { SO.vr.status = st; vrListeners.forEach((f) => f(st)); };
+  let vrTimer = 0, lastVr = "";
+  setListeners.push((v) => {
+    const key = [v.vrEnabled, v.vrWidth, v.vrDistance, v.vrHeight].join();
+    if (key === lastVr) return;
+    lastVr = key;
+    clearTimeout(vrTimer);
+    vrTimer = setTimeout(SO.vr.sendConfig, 120); // スライダーを動かしている間は送りすぎない
+  });
+  if (window.chrome?.webview) { lastVr = (({ vrEnabled: a, vrWidth: b, vrDistance: c, vrHeight: d }) => [a, b, c, d].join())(SO.settings.get()); SO.vr.sendConfig(); }
 
   // ---- 見た動画の記録(自分用) ----
   const MAX_WATCH = 300;

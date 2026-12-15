@@ -31,6 +31,12 @@
 
   // ---- ヘッダー ----
   $("copyCode").onclick = () => { navigator.clipboard?.writeText(R.code); ui.toast("部屋コードをコピーしました", null, 2500); };
+  // VR: 表示中だけ「目の前に呼ぶ」ボタンを出す
+  const vrBtn = $("vrBtn");
+  const showVr = (st) => { vrBtn.hidden = st.state !== "on"; };
+  SO.vr.onChange(showVr); showVr(SO.vr.status);
+  vrBtn.onclick = () => { SO.vr.summon(); ui.toast("VRの画面を目の前に呼びました"); };
+
   $("leave").onclick = async () => { if (await ui.confirm("部屋から退出しますか？", "退出")) R.leave(); };
 
   function renderHeader() {

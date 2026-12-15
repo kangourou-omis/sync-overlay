@@ -230,14 +230,58 @@
       mode("host", "ホスト中心", "ゲストは再生リストへの追加と、自分が入れた動画の削除だけ"),
       el("h4", { class: "secTitle" }, "表示"),
       el("label", { class: "opt" }, photos, el("div", {}, "ほかの人のアイコン写真を表示する", el("small", {}, "オフにすると、色と頭文字だけで表示します"))),
-      el("p", { class: "muted note2" }, "VRでの表示の位置や大きさは、VR表示を組み込んだあとにここへ追加します。"),
+      ...vrSection(s),
     ));
   }
+
+  // VR表示の設定(SteamVR のオーバーレイ)
+  const VR_TEXT = {
+    unavailable: "VR表示はデスクトップアプリでだけ使えます",
+    disabled: "VR表示はオフです",
+    waiting: "SteamVR を起動すると、自動でVRにも表示します",
+  };
+  let vrLine = null;
+  function vrStatusText(st) { return st.message || VR_TEXT[st.state] || ""; }
+  function vrSection(s) {
+    const st = SO.vr.status;
+    vrLine = el("div", { class: "vrStatus", "data-state": st.state }, el("i", { "aria-hidden": "true" }), el("span", {}, vrStatusText(st)));
+    if (st.state === "unavailable") return [el("h4", { class: "secTitle" }, "VR表示"), vrLine];
+    const slider = (key, label, min, max, step, unit) => {
+      const out = el("span", { class: "muted" }, `${s[key].toFixed(2)}${unit}`);
+      const input = el("input", { type: "range", min, max, step, value: s[key], "aria-label": label });
+      input.addEventListener("input", () => { const v = Number(input.value); out.textContent = `${v.toFixed(2)}${unit}`; SO.settings.set({ [key]: v }); });
+      return el("div", { class: "vrRow" }, el("span", { class: "vrLabel" }, label), input, out);
+    };
+    const on = el("input", { type: "checkbox", checked: s.vrEnabled, onchange: () => SO.settings.set({ vrEnabled: on.checked }) });
+    const summon = el("button", { class: "ghost small", onclick: () => { SO.vr.summon(); ui.toast("VRの画面を目の前に呼びました", null, 2500); } }, "目の前に呼ぶ");
+    summon.disabled = st.state !== "on";
+    vrLine.summon = summon;
+    return [
+      el("h4", { class: "secTitle" }, "VR表示"),
+      vrLine,
+      el("label", { class: "opt" }, on, el("div", {}, "SteamVR が動いているときにVRへ表示する", el("small", {}, "このアプリの画面をそのままVRの中に浮かべます。SteamVR を勝手に起動することはありません"))),
+      slider("vrWidth", "大きさ", 1, 3, 0.05, "m"),
+      slider("vrDistance", "距離", 1, 4, 0.05, "m"),
+      slider("vrHeight", "高さ", -0.6, 0.6, 0.05, "m"),
+      el("div", { class: "vrRow" }, summon, el("span", { class: "muted" }, "いま向いている方向の正面に移動します（距離・高さを変えたときも移動します）")),
+      el("p", { class: "muted note2" }, "VRに表示している間は、このウィンドウを最小化しないでください（最小化すると動画が止まり、VRからも消えます）。"),
+    ];
+  }
+  SO.vr.onChange((st) => {
+    if (!vrLine?.isConnected) return;
+    vrLine.dataset.state = st.state;
+    vrLine.lastChild.textContent = vrStatusText(st);
+    if (vrLine.summon) vrLine.summon.disabled = st.state !== "on";
+  });
 
   SO.profile.onChange(() => { if (!$("home").hidden) renderSide(); });
   SO.mylists.onChange(() => { if (tab === "mylist" && !$("home").hidden) renderTab(); });
   R.on("lobby", show);
   show();
+
+  // 確認用: ?tab=settings などで最初に開くタブを選ぶ
+  const firstTab = new URLSearchParams(location.search).get("tab");
+  if (firstTab) document.querySelector(`#homeTabs .tab[data-htab="${CSS.escape(firstTab)}"]`)?.click();
 
   // 自動テスト用: ?testcrop=1 でプロフィール編集を開き、試験用の画像で調整画面を出す
   if (new URLSearchParams(location.search).get("testcrop") === "1") setTimeout(() => {

@@ -16,6 +16,15 @@ internal static class Program
     // 仮のアプリ識別子(YouTube の Referer にも使われる)。正式名が決まったら置き換える。
     internal const string AppHost = "io.github.syncoverlay.app";
 
+    internal static string LogPath = Path.Combine(AppContext.BaseDirectory, "app.log");
+    private static readonly object LogLock = new();
+
+    internal static void Log(string line)
+    {
+        try { lock (LogLock) File.AppendAllText(LogPath, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}"); }
+        catch { /* ログ失敗は無視 */ }
+    }
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -30,6 +39,7 @@ internal sealed class Options
     public string Profile { get; } = "default";
     public string Query { get; } = "";
     public string? Screenshot { get; } // 確認用: 起動15秒後に画面をPNGで保存する
+    public string? VrShot { get; }     // 確認用: VRへ送る範囲(切り抜き後)を起動12秒後にPNGで保存する
 
     public Options(string[] args)
     {
@@ -41,6 +51,7 @@ internal sealed class Options
                 case "--profile": Profile = args[++i]; break;
                 case "--query": Query = args[++i]; break;
                 case "--screenshot": Screenshot = args[++i]; break;
+                case "--vrshot": VrShot = args[++i]; break;
             }
         }
     }
@@ -50,12 +61,12 @@ internal sealed class MainForm : Form
 {
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill };
     private readonly Options _opt;
-    private readonly string _logPath;
+    private VrManager? _vr;
 
     public MainForm(Options opt)
     {
         _opt = opt;
-        _logPath = Path.Combine(AppContext.BaseDirectory, $"app-{opt.Profile}.log");
+        Program.LogPath = Path.Combine(AppContext.BaseDirectory, $"app-{opt.Profile}.log");
         Text = $"Sync Overlay (仮) - {opt.Profile}";
         ClientSize = new Size(1280, 800);
         Controls.Add(_web);
@@ -68,7 +79,7 @@ internal sealed class MainForm : Form
 
     private async Task InitAsync()
     {
-        File.WriteAllText(_logPath, "");
+        File.WriteAllText(Program.LogPath, "");
         var dataDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "SyncOverlay", "webview-" + _opt.Profile);
@@ -84,18 +95,31 @@ internal sealed class MainForm : Form
         core.SetVirtualHostNameToFolderMapping(Program.AppHost,
             Path.Combine(AppContext.BaseDirectory, "web"), CoreWebView2HostResourceAccessKind.Allow);
 
-        core.WebMessageReceived += (_, e) => Log(e.TryGetWebMessageAsString());
+        // VR表示(SteamVR が動いている時だけ。SteamVR を勝手に起動することはしない)
+        _vr = new VrManager(this, _opt.Profile, json =>
+            core.ExecuteScriptAsync($"window.app?.vrStatus?.({json})"));
+
+        core.WebMessageReceived += (_, e) =>
+        {
+            var m = e.TryGetWebMessageAsString();
+            if (m.StartsWith("{\"cmd\":\"vr\"")) _vr.OnPageMessage(m);
+            else Log(m);
+        };
 
         // ウィンドウを最小化したら一時停止する(YouTube規約: 見えていないプレイヤーで再生しない)
         Resize += async (_, _) =>
         {
             var hidden = WindowState == FormWindowState.Minimized;
+            _vr.SetWindowHidden(hidden);
             await core.ExecuteScriptAsync($"window.app?.setHidden({(hidden ? "true" : "false")})");
         };
+        FormClosed += (_, _) => _vr.Dispose();
 
         var q = $"server={Uri.EscapeDataString(_opt.Server)}";
         if (_opt.Query.Length > 0) q += "&" + _opt.Query;
         core.Navigate($"https://{Program.AppHost}/index.html?{q}");
+
+        if (_opt.VrShot is { } vshot) _ = _vr.SaveShotAsync(vshot, 12000);
 
         if (_opt.Screenshot is { } shot)
         {
@@ -106,9 +130,5 @@ internal sealed class MainForm : Form
         }
     }
 
-    private void Log(string line)
-    {
-        try { File.AppendAllText(_logPath, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}"); }
-        catch { /* ログ失敗は無視 */ }
-    }
+    private static void Log(string line) => Program.Log(line);
 }

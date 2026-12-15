@@ -434,14 +434,14 @@ window.SO = window.SO || {};
   $("code").onkeydown = (e) => { if (e.key === "Enter") $("join").click(); };
 
   // C# 側から呼ばれる: 最小化されたら一時停止(見えていないプレイヤーで再生しない)
-  window.app = {
+  Object.assign(window.app ||= {}, {
     setHidden(h) {
       hidden = h;
       log(`hidden=${h}`);
       if (h && playerReady) command("pause");
       else enforce(true);
     },
-  };
+  });
 
   // 自動テスト用: ?room=XXXXXX で自動参加、?autoload=URL で自動で再生リストへ入れる
   if (params.get("room")) {

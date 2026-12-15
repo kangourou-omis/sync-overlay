@@ -197,3 +197,14 @@ label.opt small { display: block; color: var(--muted); }
 @keyframes ring { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 63; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition: none !important; } }
 #code:placeholder-shown { letter-spacing: normal; }
+
+/* VR表示の設定 */
+.vrStatus { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); font-size: 14px; margin-bottom: 8px; }
+.vrStatus i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.vrStatus[data-state="on"] i { background: #8FE3C8; box-shadow: 0 0 0 4px rgba(143,227,200,.18); }
+.vrStatus[data-state="waiting"] i, .vrStatus[data-state="hidden"] i { background: #FFD27A; }
+.vrStatus[data-state="error"] i { background: #FF9DB0; }
+.vrRow { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.vrRow input[type="range"] { flex: 1; }
+.vrLabel { width: 4em; flex: none; }
+.vrRow .muted { font-size: 13px; }
