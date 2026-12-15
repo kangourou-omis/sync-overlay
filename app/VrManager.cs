@@ -1,6 +1,10 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Web.WebView2.Core;
+using Valve.VR;
 using Vortice.Direct3D11;
 
 namespace SyncOverlay;
@@ -8,41 +12,56 @@ namespace SyncOverlay;
 /// <summary>
 /// VR表示のまとめ役。
 /// ・SteamVR が「すでに」動いている時だけオーバーレイを出す(こちらから SteamVR を起動しない)
-/// ・アプリ画面(タイトルバーを除いた中身)をキャプチャして、オーバーレイへ送り続ける
+/// ・左手首に小さなチップ。指してトリガーで大きな画面を開く/閉じる(閉じている間は自分の動画だけ一時停止)
+/// ・大きな画面はコントローラーで指して操作(トリガー=クリック、スティック=スクロール、グリップ=つかんで移動/スティックで大きさ)
 /// ・SteamVR が終了したら片付け、また起動されたら出し直す
 /// </summary>
 internal sealed class VrManager : IDisposable
 {
+    // 手首のチップの置き場所(左コントローラー基準)。手の甲の少し上に、顔の方へ傾けて置く。
+    private static readonly HmdMatrix34_t ChipRel = VrMath.RotX(-70, new Vector3(0f, 0.03f, 0.14f));
+    private const float ChipWidth = 0.12f;
+
     private readonly Form _form;
     private readonly string _key;
-    private readonly Func<string, Task> _notify;
+    private readonly CoreWebView2 _core;
+    private readonly SearchView _search;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private readonly object _gate = new(); // OpenVR とキャプチャの出し入れはこの鍵の中で行う
 
     private VrConfig _cfg = new() { Enabled = false }; // ページから設定が届くまでは出さない
     private bool _gotConfig;
     private VrOverlay? _overlay;
+    private RawOverlay? _chip, _cursor;
+    private VrInput? _input;
     private WindowCapture? _cap;
+    private Thread? _loop;
+    private volatile bool _stopLoop, _quit;
     private bool _starting;
-    private bool _needPlace;
+    private bool _screenOpen;
     private bool _windowHidden;
+    private bool? _sentHidden;
     private Rectangle _crop;
     private DateTime _retryAfter = DateTime.MinValue;
     private string _lastStatus = "";
     private TaskCompletionSource<ID3D11Texture2D>? _shotWait;
+    private (string title, string sub, string lamp) _chipInfo = ("Sync Overlay", "", "idle");
 
-    public VrManager(Form form, string profile, Func<string, Task> notify)
+    public VrManager(Form form, string profile, CoreWebView2 core, SearchView search)
     {
         _form = form;
+        _core = core;
+        _search = search;
         // プロファイルごとにキーを分ける(1台で2つ起動して試すときに重ならないように)
         _key = new string(profile.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
         if (_key.Length == 0) _key = "default";
-        _notify = notify;
         _timer.Tick += (_, _) => Tick();
         _timer.Start();
         _form.Resize += (_, _) => UpdateCrop();
         _form.Move += (_, _) => UpdateCrop();
     }
+
+    private Task Run(string script) => _core.ExecuteScriptAsync(script);
 
     // ---- ページ(JavaScript)から ----
 
@@ -63,22 +82,47 @@ internal sealed class VrManager : IDisposable
                         Height = r.GetProperty("height").GetSingle(),
                     };
                     var moved = _gotConfig && (c.Distance != _cfg.Distance || c.Height != _cfg.Height);
+                    var resized = MathF.Abs(c.Width - _cfg.Width) > 0.005f;
                     _cfg = c;
                     _gotConfig = true;
                     lock (_gate)
                     {
-                        _overlay?.Apply(c);
-                        if (moved) _needPlace = true;
+                        if (resized) _overlay?.SetWidth(c.Width);
+                        if (moved && _screenOpen) _overlay?.PlaceInFront(c);
                     }
                     Tick();
                     break;
-                case "summon":
-                    lock (_gate) _needPlace = true;
+                case "summon": // 部屋のゴーグルボタン・設定の「目の前に呼ぶ」
+                    lock (_gate)
+                    {
+                        if (_overlay == null) break;
+                        SetScreenOpen(true);
+                        _overlay.PlaceInFront(_cfg);
+                    }
                     Tick();
                     break;
                 case "status":
                     _lastStatus = "";
                     Tick();
+                    break;
+                case "chip":
+                    _chipInfo = (r.GetProperty("title").GetString() ?? "", r.GetProperty("sub").GetString() ?? "",
+                        r.GetProperty("lamp").GetString() ?? "idle");
+                    lock (_gate) DrawChip();
+                    break;
+                case "keyboard":
+                    lock (_gate)
+                        if (_overlay != null && _screenOpen)
+                            _overlay.ShowKeyboard(r.GetProperty("text").GetString() ?? "", r.GetProperty("desc").GetString() ?? "");
+                    break;
+                case "search":
+                    _search.Search(r.GetProperty("q").GetString() ?? "");
+                    break;
+                case "searchRect":
+                    var rect = r.GetProperty("rect");
+                    if (rect.ValueKind == JsonValueKind.Null) _search.SetRect(null, null, null, null);
+                    else _search.SetRect(rect.GetProperty("x").GetDouble(), rect.GetProperty("y").GetDouble(),
+                        rect.GetProperty("w").GetDouble(), rect.GetProperty("h").GetDouble());
                     break;
             }
         }
@@ -88,7 +132,7 @@ internal sealed class VrManager : IDisposable
     public void SetWindowHidden(bool hidden)
     {
         _windowHidden = hidden;
-        lock (_gate) _overlay?.SetVisible(!hidden);
+        lock (_gate) _overlay?.SetVisible(_screenOpen && !hidden);
         Tick();
     }
 
@@ -98,6 +142,7 @@ internal sealed class VrManager : IDisposable
     {
         try { TickCore(); }
         catch (Exception e) { Program.Log("VR tick error: " + e); Status("error", "VR表示でエラーが起きました"); }
+        SyncHidden();
     }
 
     private void TickCore()
@@ -115,23 +160,30 @@ internal sealed class VrManager : IDisposable
         }
 
         // ここからはオーバーレイが出ている時
-        bool alive;
-        lock (_gate) alive = running && _overlay.PumpEvents();
-        if (!alive || !_cfg.Enabled)
+        if (_quit || !running || !_cfg.Enabled)
         {
             StopVr();
             _retryAfter = DateTime.Now.AddSeconds(5); // 終了直後の SteamVR へすぐ繋ぎ直さない
-            Tick();
+            TickCore();
             return;
-        }
-
-        lock (_gate)
-        {
-            if (_needPlace && _overlay.PlaceInFront(_cfg)) _needPlace = false;
         }
         UpdateCrop();
         if (_windowHidden) Status("hidden", "ウィンドウが最小化されているため、VRには表示していません");
+        else if (!_screenOpen) Status("mini", "VRでは小さくしています（左手首の「開く」を指してトリガーで表示）");
         else Status("on", "VRに表示しています");
+    }
+
+    /// <summary>
+    /// 自分の動画を止めておくべきか(ウィンドウが最小化されている、またはVRで画面を閉じている)をページへ伝える。
+    /// YouTube の規約: 見えていないプレイヤーで再生しない。
+    /// </summary>
+    private void SyncHidden()
+    {
+        bool hidden;
+        lock (_gate) hidden = _windowHidden || (_overlay != null && !_screenOpen);
+        if (_sentHidden == hidden) return;
+        _sentHidden = hidden;
+        _ = Run($"window.app?.setHidden({(hidden ? "true" : "false")})");
     }
 
     private async void Start()
@@ -140,24 +192,39 @@ internal sealed class VrManager : IDisposable
         VrOverlay? ov = null;
         try
         {
-            lock (_gate) ov = VrOverlay.TryCreate(_key);
+            lock (_gate)
+            {
+                ov = VrOverlay.TryCreate(_key);
+                if (ov != null)
+                {
+                    ov.SetWidth(_cfg.Width);
+                    _chip = new RawOverlay($"io.github.syncoverlay.{_key}.chip", "Sync Overlay (wrist)", ChipWidth, 10);
+                    _cursor = new RawOverlay($"io.github.syncoverlay.{_key}.cursor", "Sync Overlay (pointer)", 0.02f, 20);
+                    using (var bmp = VrArt.Cursor()) _cursor.SetImage(bmp);
+                    _input = VrInput.TryCreate();
+                }
+            }
             if (ov == null)
             {
                 _retryAfter = DateTime.Now.AddSeconds(10);
                 Status("error", "SteamVR に接続できませんでした。少し待って再試行します");
                 return;
             }
-            Program.Log("VR overlay created");
+            Program.Log("VR overlay created" + (_input == null ? " (no input)" : ""));
             UpdateCrop();
             var cap = _cap ?? await WindowCapture.StartAsync(_form.Handle);
             lock (_gate)
             {
-                ov.Apply(_cfg);
-                ov.SetVisible(!_windowHidden);
                 _overlay = ov;
-                _needPlace = true;
+                _screenOpen = false; // 最初は手首のチップだけ
+                ov.SetVisible(false);
+                DrawChip();
                 if (_cap == null) { _cap = cap; _cap.FrameArrived += OnFrame; }
             }
+            _quit = false;
+            _stopLoop = false;
+            _loop = new Thread(Loop) { IsBackground = true, Name = "VR input" };
+            _loop.Start();
         }
         catch (Exception e)
         {
@@ -173,11 +240,22 @@ internal sealed class VrManager : IDisposable
 
     private void StopVr()
     {
+        _stopLoop = true;
+        if (_loop != null && _loop != Thread.CurrentThread) _loop.Join(1000);
+        _loop = null;
         lock (_gate)
         {
-            if (_overlay != null) Program.Log("VR overlay closed");
-            _overlay?.Dispose();
-            _overlay = null;
+            var had = _overlay != null || _chip != null;
+            _overlay?.Dispose(); _overlay = null;
+            _chip?.Dispose(); _chip = null;
+            _cursor?.Dispose(); _cursor = null;
+            _input = null;
+            _screenOpen = false;
+            if (had)
+            {
+                OpenVR.Shutdown();
+                Program.Log("VR overlay closed");
+            }
             if (_shotWait == null) StopCapture();
         }
     }
@@ -188,6 +266,270 @@ internal sealed class VrManager : IDisposable
         _cap.FrameArrived -= OnFrame;
         _cap.Dispose();
         _cap = null;
+    }
+
+    /// <summary>大きな画面を開く/閉じる(_gate の中で呼ぶ)</summary>
+    private void SetScreenOpen(bool open)
+    {
+        if (_overlay == null || _screenOpen == open) return;
+        _screenOpen = open;
+        if (open && _overlay.NeedsReplace(4f)) _overlay.PlaceInFront(_cfg);
+        _overlay.SetVisible(open && !_windowHidden);
+        DrawChip();
+        UI(() => { _lastStatus = ""; Tick(); });
+    }
+
+    private void DrawChip()
+    {
+        if (_chip == null) return;
+        using var bmp = VrArt.Chip(_chipInfo.title, _chipInfo.sub, _chipInfo.lamp, _screenOpen);
+        _chip.SetImage(bmp);
+    }
+
+    // ---- 入力のループ(専用スレッド、約60回/秒) ----
+
+    private sealed class Hand
+    {
+        public bool Right;
+        public HandState S;
+        public bool PrevClick, PrevGrab;
+        public int Target;           // 0=なし 1=画面 2=チップ
+        public Vector2 Px;           // 画面上の位置(クライアント座標のピクセル)
+        public bool Pressing;        // 画面上でトリガーを押している
+        public Vector2 PressPx;
+        public bool Dragging;
+        public bool Grabbing;
+        public HmdMatrix34_t GrabOffset;
+    }
+
+    private void Loop()
+    {
+        var hands = new[] { new Hand { Right = false }, new Hand { Right = true } };
+        var poses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
+        uint chipDevice = uint.MaxValue;
+        var sw = Stopwatch.StartNew();
+        var last = sw.Elapsed.TotalSeconds;
+        Hand? active = null; // 最後に操作した手(両手で指しているときはこちらを優先)
+        var widthChanged = false;
+
+        while (!_stopLoop)
+        {
+            Thread.Sleep(12);
+            var now = sw.Elapsed.TotalSeconds;
+            var dt = (float)Math.Min(0.1, now - last);
+            last = now;
+            try
+            {
+                lock (_gate)
+                {
+                    if (_overlay == null || _chip == null || _cursor == null) continue;
+                    var ev = _overlay.PumpEvents();
+                    if (ev.Quit) { _quit = true; UI(Tick); return; }
+                    if (ev.KeyboardDone != null) { var t = JsonSerializer.Serialize(ev.KeyboardDone); UI(() => _ = Run($"window.app?.vrKeyboard?.({t})")); }
+                    else if (ev.KeyboardClosed) UI(() => _ = Run("window.app?.vrKeyboardClosed?.()"));
+
+                    // 手首のチップ: 左コントローラーにくっつける
+                    var left = OpenVR.System.GetTrackedDeviceIndexForControllerRole(ETrackedControllerRole.LeftHand);
+                    if (left != chipDevice)
+                    {
+                        chipDevice = left;
+                        if (left < OpenVR.k_unMaxTrackedDeviceCount) { _chip.SetDeviceRelative(left, ChipRel); _chip.Show(true); }
+                        else _chip.Show(false);
+                    }
+                    if (_input == null) continue;
+                    _input.Update(ref hands[0].S, ref hands[1].S);
+
+                    HmdMatrix34_t chipWorld = default;
+                    var chipOk = false;
+                    if (left < OpenVR.k_unMaxTrackedDeviceCount)
+                    {
+                        OpenVR.System.GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin.TrackingUniverseStanding, 0, poses);
+                        if (poses[left].bPoseIsValid) { chipWorld = VrMath.Mul(poses[left].mDeviceToAbsoluteTracking, ChipRel); chipOk = true; }
+                    }
+
+                    // 当たり判定
+                    var screenOn = _screenOpen && _overlay.Visible;
+                    HmdMatrix34_t? cursorAt = null;
+                    float cursorDist = 1;
+                    foreach (var h in hands)
+                    {
+                        var prevTarget = h.Target;
+                        h.Target = 0;
+                        if (!h.S.Valid) { h.PrevClick = h.S.Click; h.PrevGrab = h.S.Grab; continue; }
+                        float best = float.MaxValue;
+                        Vector3 point = default;
+                        if (screenOn && VrMath.Hit(_overlay.Transform, _overlay.Width, _overlay.Aspect, h.S.Origin, h.S.Dir, out var u, out var v, out var d, out var p))
+                        {
+                            best = d; h.Target = 1; point = p;
+                            h.Px = new Vector2(u * _crop.Width, v * _crop.Height);
+                        }
+                        if (h.Right && chipOk && VrMath.Hit(chipWorld, _chip.Width, _chip.Aspect, h.S.Origin, h.S.Dir, out _, out _, out var d2, out var p2) && d2 < best)
+                        {
+                            best = d2; h.Target = 2; point = p2;
+                        }
+                        // つかんでいる/押している間は、その画面を指していることにする
+                        if (h.Pressing) h.Target = 1;
+                        if (h.Target != prevTarget && h.Target != 0) _input.Buzz(h.Right);
+
+                        HandleHand(h, dt, ref active, ref widthChanged);
+
+                        if (h.Target != 0 && (cursorAt == null || h == active))
+                        {
+                            var basis = h.Target == 1 ? _overlay.Transform : chipWorld;
+                            var n = VrMath.AxisZ(basis);
+                            var side = Vector3.Dot(h.S.Dir, n) > 0 ? -1f : 1f; // 見ている側へ少し浮かせる
+                            cursorAt = VrMath.WithPos(basis, point + n * side * 0.004f);
+                            cursorDist = best;
+                        }
+                        h.PrevClick = h.S.Click;
+                        h.PrevGrab = h.S.Grab;
+                    }
+                    if (cursorAt is { } cm)
+                    {
+                        _cursor.SetWidth(Math.Clamp(0.006f + cursorDist * 0.008f, 0.008f, 0.04f));
+                        _cursor.SetAbsolute(cm);
+                        _cursor.Show(true);
+                    }
+                    else _cursor.Show(false);
+
+                    if (widthChanged && !hands[0].Grabbing && !hands[1].Grabbing)
+                    {
+                        widthChanged = false;
+                        var w = _overlay.Width.ToString("0.00", CultureInfo.InvariantCulture);
+                        UI(() => _ = Run($"window.app?.vrWidth?.({w})"));
+                    }
+                }
+            }
+            catch (Exception e) { Program.Log("VR loop error: " + e.Message); Thread.Sleep(500); }
+        }
+    }
+
+    /// <summary>1本の手の操作(_gate の中で呼ぶ)</summary>
+    private void HandleHand(Hand h, float dt, ref Hand? active, ref bool widthChanged)
+    {
+        var clickDown = h.S.Click && !h.PrevClick;
+        var clickUp = !h.S.Click && h.PrevClick;
+        var grabDown = h.S.Grab && !h.PrevGrab;
+        var grabUp = !h.S.Grab && h.PrevGrab;
+
+        // つかむ: グリップで画面を持って動かす。つかんでいる間スティック上下で大きさ
+        if (grabDown && h.Target == 1 && !h.Pressing)
+        {
+            h.Grabbing = true;
+            h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay!.Transform);
+            active = h;
+        }
+        if (h.Grabbing)
+        {
+            if (grabUp || !h.S.Grab) h.Grabbing = false;
+            else
+            {
+                _overlay!.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
+                if (MathF.Abs(h.S.Stick.Y) > 0.25f)
+                {
+                    _overlay.SetWidth(_overlay.Width * (1 + h.S.Stick.Y * 0.9f * dt));
+                    widthChanged = true;
+                }
+                return;
+            }
+        }
+
+        // チップ: 指してトリガーで開く/閉じる
+        if (h.Target == 2)
+        {
+            if (clickDown) { SetScreenOpen(!_screenOpen); _input?.Buzz(h.Right, 0.04f, 0.5f); active = h; }
+            return;
+        }
+
+        // 画面: トリガー=クリック(押した直後の小さなブレは無視)、そのまま動かすとドラッグ
+        if (h.Target == 1 || h.Pressing)
+        {
+            if (clickDown && h.Target == 1)
+            {
+                h.Pressing = true; h.Dragging = false; h.PressPx = h.Px; active = h;
+                Mouse("mousePressed", h.Px, 1);
+                return;
+            }
+            if (h.Pressing)
+            {
+                if (!h.Dragging && Vector2.Distance(h.Px, h.PressPx) > 14 * _form.DeviceDpi / 96f) h.Dragging = true;
+                var at = h.Dragging ? h.Px : h.PressPx;
+                if (clickUp || !h.S.Click)
+                {
+                    h.Pressing = false;
+                    Mouse("mouseReleased", at, 0);
+                    UI(() => _ = Run("window.app?.vrClicked?.()"));
+                }
+                else if (h.Dragging) Mouse("mouseMoved", at, 1);
+                return;
+            }
+            if (active == null || active == h || active.Target != 1)
+            {
+                Mouse("mouseMoved", h.Px, 0);
+                if (MathF.Abs(h.S.Stick.Y) > 0.25f) Wheel(h.Px, -h.S.Stick.Y * 1100 * dt);
+            }
+        }
+    }
+
+    // ---- ページへのマウス操作(DevTools Protocol。ウィンドウが前面になくても届く) ----
+
+    private CoreWebView2? _pressCore;
+    private Point _pressOffset;
+
+    private void Mouse(string type, Vector2 px, int buttons)
+    {
+        UI(() =>
+        {
+            var (core, local) = Route(px, type);
+            if (core == null) return;
+            var payload = JsonSerializer.Serialize(new
+            {
+                type,
+                x = local.X, y = local.Y,
+                button = type == "mouseMoved" && buttons == 0 ? "none" : "left",
+                buttons,
+                clickCount = type == "mouseMoved" ? 0 : 1,
+            });
+            _ = core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", payload);
+        });
+    }
+
+    private void Wheel(Vector2 px, float deltaY)
+    {
+        UI(() =>
+        {
+            var (core, local) = Route(px, "mouseWheel");
+            if (core == null) return;
+            var payload = JsonSerializer.Serialize(new { type = "mouseWheel", x = local.X, y = local.Y, deltaX = 0, deltaY });
+            _ = core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", payload);
+        });
+    }
+
+    /// <summary>画面上のピクセル位置から、送り先(部屋のページか検索結果か)と、その中での CSS 座標を決める。</summary>
+    private (CoreWebView2? core, Vector2 local) Route(Vector2 px, string type)
+    {
+        var scale = _form.DeviceDpi / 96f;
+        CoreWebView2 core;
+        Point offset;
+        if (_pressCore != null && type != "mousePressed")
+        {
+            core = _pressCore; offset = _pressOffset;
+        }
+        else if (_search.Bounds is { } b && b.Contains((int)px.X, (int)px.Y) && _search.Core is { } sc)
+        {
+            core = sc; offset = b.Location;
+        }
+        else { core = _core; offset = Point.Empty; }
+
+        if (type == "mousePressed") { _pressCore = core; _pressOffset = offset; }
+        if (type == "mouseReleased") _pressCore = null;
+        return (core, new Vector2((px.X - offset.X) / scale, (px.Y - offset.Y) / scale));
+    }
+
+    private void UI(Action a)
+    {
+        try { if (_form.IsHandleCreated && !_form.IsDisposed) _form.BeginInvoke(a); }
+        catch { /* 終了中 */ }
     }
 
     // ---- キャプチャのスレッドから ----
@@ -203,7 +545,7 @@ internal sealed class VrManager : IDisposable
                 _shotWait.TrySetResult(copy);
                 _shotWait = null;
             }
-            if (_overlay != null && !_windowHidden && _crop.Width > 0) _overlay.Submit(_cap, tex, _crop);
+            if (_overlay != null && _screenOpen && !_windowHidden && _crop.Width > 0) _overlay.Submit(_cap, tex, _crop);
         }
     }
 
@@ -229,6 +571,13 @@ internal sealed class VrManager : IDisposable
             lock (_gate) if (_overlay == null) StopCapture();
         }
         catch (Exception e) { Program.Log("vrshot error: " + e); }
+    }
+
+    /// <summary>確認用: 手首のチップの絵を PNG に保存する。</summary>
+    public void SaveChipPng(string path)
+    {
+        using var bmp = VrArt.Chip("【テスト】とても長い動画のタイトルがここに入ります。省略されるか確認", "ABC123 ・ 3人 ・ みんなとそろっています", "ok", false);
+        bmp.Save(path);
     }
 
     private static ID3D11Texture2D CopyRegion(WindowCapture cap, ID3D11Texture2D src, Rectangle crop)
@@ -271,7 +620,7 @@ internal sealed class VrManager : IDisposable
         if (json == _lastStatus) return;
         _lastStatus = json;
         Program.Log("VR status " + state);
-        _ = _notify(json);
+        _ = Run($"window.app?.vrStatus?.({json})");
     }
 
     public void Dispose()

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Valve.VR;
@@ -14,13 +15,29 @@ internal sealed class VrConfig
     public float Height { get; set; } = -0.1f;   // 目の高さからのずれ(m)
 }
 
-/// <summary>SteamVR のオーバーレイを1枚作り、アプリの画面(テクスチャ)を送る。</summary>
+/// <summary>SteamVR からの知らせ(まとめて受け取る)</summary>
+internal sealed class VrEvents
+{
+    public bool Quit;
+    public string? KeyboardDone;  // 入力が確定した文字
+    public bool KeyboardClosed;
+}
+
+/// <summary>SteamVR のオーバーレイ(大きな画面)を作り、アプリの画面(テクスチャ)を送る。</summary>
 internal sealed class VrOverlay : IDisposable
 {
     private ulong _handle;
     private ID3D11Texture2D? _shared;
     private uint _w, _h;
     private bool _placedFallback;
+
+    /// <summary>今の置き場所(プレイエリア基準)。つかんで動かすときや当たり判定に使う。</summary>
+    public HmdMatrix34_t Transform { get; private set; }
+    public bool Placed { get; private set; }
+    public float Width { get; private set; } = 1.6f;
+    public float Aspect => _w == 0 ? 0.625f : (float)_h / _w;
+    public bool Visible { get; private set; }
+    public ulong Handle => _handle;
 
     public static VrOverlay? TryCreate(string key)
     {
@@ -36,29 +53,43 @@ internal sealed class VrOverlay : IDisposable
             OpenVR.Shutdown();
             return null;
         }
-        OpenVR.Overlay.ShowOverlay(o._handle);
         return o;
     }
 
-    public void Apply(VrConfig c) => OpenVR.Overlay.SetOverlayWidthInMeters(_handle, Math.Clamp(c.Width, 0.5f, 4f));
+    public void SetWidth(float w)
+    {
+        Width = Math.Clamp(w, 0.5f, 4f);
+        OpenVR.Overlay.SetOverlayWidthInMeters(_handle, Width);
+    }
+
+    public void SetTransform(HmdMatrix34_t t)
+    {
+        Transform = t;
+        Placed = true;
+        OpenVR.Overlay.SetOverlayTransformAbsolute(_handle, ETrackingUniverseOrigin.TrackingUniverseStanding, ref t);
+    }
+
+    public static bool HeadPose(out HmdMatrix34_t m)
+    {
+        var poses = new TrackedDevicePose_t[1];
+        OpenVR.System.GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin.TrackingUniverseStanding, 0, poses);
+        m = poses[0].mDeviceToAbsoluteTracking;
+        return poses[0].bPoseIsValid;
+    }
 
     /// <summary>今の頭の向きの正面に置く(上下の傾きは無視して、水平に正面)。</summary>
     public bool PlaceInFront(VrConfig c)
     {
-        var poses = new TrackedDevicePose_t[1];
-        OpenVR.System.GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin.TrackingUniverseStanding, 0, poses);
-        if (!poses[0].bPoseIsValid)
+        if (!HeadPose(out var m))
         {
             // 頭の位置がまだ取れない(ヘッドセットを着けていない等): ひとまずプレイエリアの正面に置き、取れたら置き直す
             if (!_placedFallback)
             {
-                var f = new HmdMatrix34_t { m0 = 1, m5 = 1, m10 = 1, m7 = 1.5f, m11 = -2f };
-                OpenVR.Overlay.SetOverlayTransformAbsolute(_handle, ETrackingUniverseOrigin.TrackingUniverseStanding, ref f);
+                SetTransform(new HmdMatrix34_t { m0 = 1, m5 = 1, m10 = 1, m7 = 1.5f, m11 = -2f });
                 _placedFallback = true;
             }
             return false;
         }
-        var m = poses[0].mDeviceToAbsoluteTracking;
         float px = m.m3, py = m.m7, pz = m.m11;
         // 頭の正面(-Z 方向)を水平にしたもの
         float fx = -m.m2, fz = -m.m10;
@@ -66,18 +97,26 @@ internal sealed class VrOverlay : IDisposable
         if (len < 1e-3f) { fx = 0; fz = -1; } else { fx /= len; fz /= len; }
         var d = Math.Clamp(c.Distance, 0.5f, 5f);
         // 板の -Z が頭の正面を向くよう、Y軸まわりに回す
-        var t = new HmdMatrix34_t
+        SetTransform(new HmdMatrix34_t
         {
             m0 = -fz, m1 = 0, m2 = -fx, m3 = px + fx * d,
             m4 = 0, m5 = 1, m6 = 0, m7 = py + Math.Clamp(c.Height, -1f, 1f),
             m8 = fx, m9 = 0, m10 = -fz, m11 = pz + fz * d,
-        };
-        OpenVR.Overlay.SetOverlayTransformAbsolute(_handle, ETrackingUniverseOrigin.TrackingUniverseStanding, ref t);
+        });
         return true;
+    }
+
+    /// <summary>まだ置いていない、または頭から遠すぎる(歩いて離れた等)か。</summary>
+    public bool NeedsReplace(float limit)
+    {
+        if (!Placed || _placedFallback && !HeadPose(out _)) return !Placed;
+        if (!HeadPose(out var h)) return false;
+        return System.Numerics.Vector3.Distance(VrMath.Pos(h), VrMath.Pos(Transform)) > limit;
     }
 
     public void SetVisible(bool v)
     {
+        Visible = v;
         if (v) OpenVR.Overlay.ShowOverlay(_handle); else OpenVR.Overlay.HideOverlay(_handle);
     }
 
@@ -109,26 +148,49 @@ internal sealed class VrOverlay : IDisposable
         if (e != EVROverlayError.None) Program.Log("SetOverlayTexture error: " + e);
     }
 
-    /// <summary>SteamVR からの知らせを処理する。SteamVR が終了するときは false。</summary>
-    public bool PumpEvents()
+    public void ShowKeyboard(string text, string desc)
     {
+        var e = OpenVR.Overlay.ShowKeyboardForOverlay(_handle, (int)EGamepadTextInputMode.k_EGamepadTextInputModeNormal,
+            (int)EGamepadTextInputLineMode.k_EGamepadTextInputLineModeSingleLine, 0, desc, 512, text, 0);
+        if (e != EVROverlayError.None) Program.Log("ShowKeyboard error: " + e);
+    }
+
+    /// <summary>SteamVR からの知らせを処理する。</summary>
+    public VrEvents PumpEvents()
+    {
+        var r = new VrEvents();
         var ev = new VREvent_t();
         var size = (uint)Marshal.SizeOf<VREvent_t>();
-        while (OpenVR.System != null && OpenVR.System.PollNextEvent(ref ev, size))
+        if (OpenVR.System == null) { r.Quit = true; return r; }
+        while (OpenVR.System.PollNextEvent(ref ev, size))
         {
             if ((EVREventType)ev.eventType == EVREventType.VREvent_Quit)
             {
                 OpenVR.System.AcknowledgeQuit_Exiting();
-                return false;
+                r.Quit = true;
             }
         }
-        return OpenVR.System != null;
+        while (OpenVR.Overlay.PollNextOverlayEvent(_handle, ref ev, size))
+        {
+            switch ((EVREventType)ev.eventType)
+            {
+                case EVREventType.VREvent_KeyboardDone:
+                    var sb = new StringBuilder(1024);
+                    OpenVR.Overlay.GetKeyboardText(sb, 1024);
+                    r.KeyboardDone = sb.ToString();
+                    break;
+                case EVREventType.VREvent_KeyboardClosed:
+                    r.KeyboardClosed = true;
+                    break;
+            }
+        }
+        return r;
     }
 
+    /// <summary>オーバーレイを消す(OpenVR の終了は VrManager が行う)。</summary>
     public void Dispose()
     {
         try { if (_handle != 0) OpenVR.Overlay?.DestroyOverlay(_handle); } catch { /* SteamVR 終了済み */ }
         _shared?.Dispose();
-        OpenVR.Shutdown();
     }
 }

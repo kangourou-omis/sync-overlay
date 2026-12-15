@@ -33,9 +33,9 @@
   $("copyCode").onclick = () => { navigator.clipboard?.writeText(R.code); ui.toast("部屋コードをコピーしました", null, 2500); };
   // VR: 表示中だけ「目の前に呼ぶ」ボタンを出す
   const vrBtn = $("vrBtn");
-  const showVr = (st) => { vrBtn.hidden = st.state !== "on"; };
+  const showVr = (st) => { vrBtn.hidden = st.state !== "on" && st.state !== "mini"; };
   SO.vr.onChange(showVr); showVr(SO.vr.status);
-  vrBtn.onclick = () => { SO.vr.summon(); ui.toast("VRの画面を目の前に呼びました"); };
+  vrBtn.onclick = () => { SO.vr.summon(); ui.toast("VRの画面を目の前に呼びました", null, 2500); };
 
   $("leave").onclick = async () => { if (await ui.confirm("部屋から退出しますか？", "退出")) R.leave(); };
 
@@ -217,10 +217,18 @@
   $("pvClose").onclick = closeUrl;
 
   // ---- タブ ----
-  document.querySelectorAll(".tab").forEach((b) => (b.onclick = () => {
-    document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
-    for (const t of ["queue", "mylist", "history"]) $("tab-" + t).hidden = t !== b.dataset.tab;
+  document.querySelectorAll("#tabs .tab").forEach((b) => (b.onclick = () => {
+    document.querySelectorAll("#tabs .tab").forEach((x) => x.classList.toggle("active", x === b));
+    for (const t of ["queue", "mylist", "history", "search"]) $("tab-" + t).hidden = t !== b.dataset.tab;
   }));
+
+  // 検索などから動画を選んだとき: URL欄を開いてプレビューを出す(今すぐ/次に/最後に を選んでもらう)
+  SO.pickVideo = (videoId) => {
+    if (!R.can("add")) { ui.toast("この部屋では動画を追加できません"); return; }
+    openUrl();
+    $("url").value = `https://youtu.be/${videoId}`;
+    showPreview();
+  };
 
   // ---- 再生リスト(部屋で共有) ----
   const seen = new Set();   // 一度表示した行(新しく増えた行だけをふわっと出す)

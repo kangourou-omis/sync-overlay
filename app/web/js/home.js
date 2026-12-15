@@ -254,7 +254,7 @@
     };
     const on = el("input", { type: "checkbox", checked: s.vrEnabled, onchange: () => SO.settings.set({ vrEnabled: on.checked }) });
     const summon = el("button", { class: "ghost small", onclick: () => { SO.vr.summon(); ui.toast("VRの画面を目の前に呼びました", null, 2500); } }, "目の前に呼ぶ");
-    summon.disabled = st.state !== "on";
+    summon.disabled = !["on", "mini"].includes(st.state);
     vrLine.summon = summon;
     return [
       el("h4", { class: "secTitle" }, "VR表示"),
@@ -263,7 +263,7 @@
       slider("vrWidth", "大きさ", 1, 3, 0.05, "m"),
       slider("vrDistance", "距離", 1, 4, 0.05, "m"),
       slider("vrHeight", "高さ", -0.6, 0.6, 0.05, "m"),
-      el("div", { class: "vrRow" }, summon, el("span", { class: "muted" }, "いま向いている方向の正面に移動します（距離・高さを変えたときも移動します）")),
+      el("div", { class: "vrRow" }, summon, el("span", { class: "muted" }, "いま向いている方向の正面に開きます（距離・高さを変えたときも移動します）")),
       el("p", { class: "muted note2" }, "VRに表示している間は、このウィンドウを最小化しないでください（最小化すると動画が止まり、VRからも消えます）。"),
     ];
   }
@@ -271,7 +271,7 @@
     if (!vrLine?.isConnected) return;
     vrLine.dataset.state = st.state;
     vrLine.lastChild.textContent = vrStatusText(st);
-    if (vrLine.summon) vrLine.summon.disabled = st.state !== "on";
+    if (vrLine.summon) vrLine.summon.disabled = !["on", "mini"].includes(st.state);
   });
 
   SO.profile.onChange(() => { if (!$("home").hidden) renderSide(); });

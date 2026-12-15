@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <None Update="web\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="vr\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="openvr\openvr_api.dll" Link="openvr_api.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

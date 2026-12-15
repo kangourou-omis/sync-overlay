@@ -39,7 +39,8 @@ internal sealed class Options
     public string Profile { get; } = "default";
     public string Query { get; } = "";
     public string? Screenshot { get; } // 確認用: 起動15秒後に画面をPNGで保存する
-    public string? VrShot { get; }     // 確認用: VRへ送る範囲(切り抜き後)を起動12秒後にPNGで保存する
+    public string? VrShot { get; }
+    public string? ChipShot { get; }   // 確認用: 手首のチップの絵をPNGで保存する     // 確認用: VRへ送る範囲(切り抜き後)を起動12秒後にPNGで保存する
 
     public Options(string[] args)
     {
@@ -52,6 +53,7 @@ internal sealed class Options
                 case "--query": Query = args[++i]; break;
                 case "--screenshot": Screenshot = args[++i]; break;
                 case "--vrshot": VrShot = args[++i]; break;
+                case "--chipshot": ChipShot = args[++i]; break;
             }
         }
     }
@@ -96,8 +98,9 @@ internal sealed class MainForm : Form
             Path.Combine(AppContext.BaseDirectory, "web"), CoreWebView2HostResourceAccessKind.Allow);
 
         // VR表示(SteamVR が動いている時だけ。SteamVR を勝手に起動することはしない)
-        _vr = new VrManager(this, _opt.Profile, json =>
-            core.ExecuteScriptAsync($"window.app?.vrStatus?.({json})"));
+        var search = new SearchView(this, env, script => core.ExecuteScriptAsync(script));
+        _vr = new VrManager(this, _opt.Profile, core, search);
+        if (_opt.ChipShot is { } chip) _vr.SaveChipPng(chip);
 
         core.WebMessageReceived += (_, e) =>
         {
@@ -107,12 +110,8 @@ internal sealed class MainForm : Form
         };
 
         // ウィンドウを最小化したら一時停止する(YouTube規約: 見えていないプレイヤーで再生しない)
-        Resize += async (_, _) =>
-        {
-            var hidden = WindowState == FormWindowState.Minimized;
-            _vr.SetWindowHidden(hidden);
-            await core.ExecuteScriptAsync($"window.app?.setHidden({(hidden ? "true" : "false")})");
-        };
+        // (VRで画面を閉じているときも同じ。どちらも VrManager がまとめてページへ伝える)
+        Resize += (_, _) => _vr.SetWindowHidden(WindowState == FormWindowState.Minimized);
         FormClosed += (_, _) => _vr.Dispose();
 
         var q = $"server={Uri.EscapeDataString(_opt.Server)}";

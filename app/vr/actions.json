@@ -1,0 +1,38 @@
+{
+  "default_bindings": [
+    { "controller_type": "oculus_touch", "binding_url": "bindings_oculus_touch.json" },
+    { "controller_type": "knuckles", "binding_url": "bindings_knuckles.json" },
+    { "controller_type": "vive_controller", "binding_url": "bindings_vive_controller.json" }
+  ],
+  "actions": [
+    { "name": "/actions/main/in/click", "type": "boolean" },
+    { "name": "/actions/main/in/grab", "type": "boolean" },
+    { "name": "/actions/main/in/scroll", "type": "vector2" },
+    { "name": "/actions/main/in/pose_left", "type": "pose" },
+    { "name": "/actions/main/in/pose_right", "type": "pose" },
+    { "name": "/actions/main/out/haptic", "type": "vibration" }
+  ],
+  "action_sets": [ { "name": "/actions/main", "usage": "leftright" } ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/main": "Sync Overlay",
+      "/actions/main/in/click": "Click (point at the screen)",
+      "/actions/main/in/grab": "Grab / move the screen",
+      "/actions/main/in/scroll": "Scroll / resize while grabbing",
+      "/actions/main/in/pose_left": "Left pointer",
+      "/actions/main/in/pose_right": "Right pointer",
+      "/actions/main/out/haptic": "Haptic"
+    },
+    {
+      "language_tag": "ja_JP",
+      "/actions/main": "Sync Overlay",
+      "/actions/main/in/click": "クリック（画面を指しているとき）",
+      "/actions/main/in/grab": "画面をつかんで動かす",
+      "/actions/main/in/scroll": "スクロール（つかんでいる間は大きさ）",
+      "/actions/main/in/pose_left": "左のポインター",
+      "/actions/main/in/pose_right": "右のポインター",
+      "/actions/main/out/haptic": "振動"
+    }
+  ]
+}

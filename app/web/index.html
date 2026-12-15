@@ -118,10 +118,18 @@
           <button data-tab="queue" class="tab active">次に流れる <span id="queueCount" class="count"></span></button>
           <button data-tab="mylist" class="tab">マイリスト</button>
           <button data-tab="history" class="tab">履歴</button>
+          <button data-tab="search" class="tab" id="searchTabBtn" hidden>検索</button>
         </nav>
         <div id="tab-queue" class="tabBody"></div>
         <div id="tab-mylist" class="tabBody" hidden></div>
         <div id="tab-history" class="tabBody" hidden></div>
+        <div id="tab-search" class="tabBody" hidden>
+          <form id="searchForm" class="toolbar">
+            <input id="searchQ" type="search" placeholder="YouTube で検索" autocomplete="off" data-vrsubmit>
+            <button type="submit" class="small">検索</button>
+          </form>
+          <div id="searchView" class="searchView"><p class="empty-note">見たい動画を検索して、出てきた動画を押すと再生リストに入れられます。</p></div>
+        </div>
       </aside>
     </div>
   </section>
@@ -137,6 +145,7 @@
   <script src="js/sync.js"></script>
   <script src="js/friends.js"></script>
   <script src="js/panel.js"></script>
+  <script src="js/vr.js"></script>
   <script src="js/home.js"></script>
 </body>
 </html>
