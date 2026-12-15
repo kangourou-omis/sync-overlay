@@ -145,7 +145,9 @@ button.round svg { width: 20px; height: 20px; fill: currentColor; }
 .count { font-size: 12px; margin-left: 2px; }
 .tabBody { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 4px 0; }
-.toolbar select { flex: 1; min-width: 0; min-height: 44px; }
+.toolbar .listPick { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.listPick > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listPick .caret { opacity: .7; }
 .toolbar input { flex: 1; min-width: 0; min-height: 44px; }
 .toolbar .note { flex: 1; font-size: 13px; color: var(--muted); }
 .empty-note { color: var(--muted); padding: 32px 16px; text-align: center; }

@@ -346,8 +346,13 @@
 
   function renderMylist(box = $("tab-mylist"), inRoom = true) {
     const l = mylists.selected();
-    const sel = el("select", { onchange: () => mylists.select(sel.value), "aria-label": "マイリストを選ぶ" },
-      mylists.all().map((x) => el("option", { value: x.id, selected: x.id === l?.id }, `${x.name}（${x.items.length}）`)));
+    // マイリストを選ぶ。ドロップダウン(select)は開いた一覧が別ウィンドウになり VR に映らないため、ページ内のメニューで選ぶ
+    const sel = el("button", { class: "listPick", "aria-label": "マイリストを選ぶ",
+      onclick: () => ui.menu("マイリストを選ぶ", mylists.all().map((x) => ({
+        label: `${x.id === l?.id ? "✓ " : ""}${x.name}（${x.items.length}）`,
+        onClick: () => mylists.select(x.id),
+      }))) },
+      el("span", {}, l ? `${l.name}（${l.items.length}）` : ""), el("span", { class: "caret", "aria-hidden": "true" }, "▾"));
     const listMenu = () => ui.menu(`マイリスト「${l.name}」`, [
       { label: "名前を変える", onClick: async () => { const n = await ui.prompt("新しい名前", l.name); if (n) mylists.rename(l.id, n); } },
       { label: "複製する", onClick: () => mylists.duplicate(l.id) },
