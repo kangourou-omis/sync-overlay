@@ -1,0 +1,199 @@
+/* 案A「浮かぶドック」
+   夜の部屋で画面が光っているような紺。操作はプレイヤー下のドック1か所、リストは右の半透明の面。
+   動きは「押したことへの返事」に絞る(伸びる・現れる・減っていく)。prefers-reduced-motion では止める。 */
+:root {
+  color-scheme: dark;
+  --bg: #141733; --bg2: #1B1F3A; --glass: rgba(238,240,255,.06); --glass2: rgba(238,240,255,.10);
+  --line: rgba(238,240,255,.14); --text: #EEF0FF; --muted: #A9AED6;
+  --accent: #C9BCFF; --on-accent: #1B1F3A; --ok: #8FE3C8; --warn: #FFD27A; --danger: #FF9DB0;
+  --ease: cubic-bezier(.2,.8,.2,1); --spring: cubic-bezier(.3,1.4,.5,1);
+  --panel-w: 400px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.6 "Zen Kaku Gothic New", "Yu Gothic UI", "Segoe UI", sans-serif; overflow: hidden; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+button, input, select { font: inherit; color: inherit; background: var(--glass2); border: 1px solid transparent; border-radius: 12px; padding: 8px 14px; }
+input, select { background: rgba(0,0,0,.25); border-color: var(--line); }
+input:focus, select:focus { outline: none; border-color: var(--accent); }
+button { cursor: pointer; min-height: 44px; transition: transform .12s var(--ease), background .15s, opacity .15s; }
+button:hover:not(:disabled) { background: rgba(238,240,255,.16); }
+button:active:not(:disabled) { transform: scale(.96); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+button.primary { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+button.primary:hover:not(:disabled) { background: #D9D0FF; }
+button.danger { color: var(--danger); }
+button.ghost { background: transparent; }
+button.ghost:hover:not(:disabled) { background: var(--glass2); }
+button.small { min-height: 36px; padding: 4px 12px; font-size: 14px; }
+button:disabled { opacity: .35; cursor: default; }
+.muted { color: var(--muted); }
+.spacer { flex: 1; }
+.chip { font-size: 13px; padding: 3px 12px; border-radius: 99px; background: var(--glass2); color: var(--muted); white-space: nowrap; }
+.chip.host { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+
+/* ---- ホーム画面 ---- */
+#lobby { height: 100%; background: radial-gradient(120% 80% at 30% 0%, #232859 0%, var(--bg) 60%); }
+.display { margin: 0; font: 400 34px/1.3 "Dela Gothic One", "Yu Gothic UI", sans-serif; }
+#setup { height: 100%; display: grid; place-items: center; padding: 24px; overflow-y: auto; }
+#setupCard { width: min(480px, 100%); display: flex; flex-direction: column; gap: 12px; }
+#setupCard p { margin: 0; }
+#home { height: 100%; display: flex; gap: 24px; padding: 24px; }
+#homeSide { width: 340px; flex: none; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+#meCard { display: flex; align-items: center; gap: 14px; padding-bottom: 6px; }
+#meName { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.meText button { padding-left: 0; color: var(--muted); }
+#fcBox { margin-top: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; font-size: 13px; }
+.fcRow { display: flex; align-items: center; gap: 8px; }
+#myFriendCode { font: 400 22px/1.4 "Dela Gothic One", "Yu Gothic UI", sans-serif; flex: 1; }
+#homeMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 22px; background: rgba(201,188,255,.06); border: 1px solid rgba(201,188,255,.18); }
+#homeTabs { display: flex; gap: 4px; max-width: 640px; }
+.secTitle { margin: 14px 0 4px; font-size: 14px; color: var(--muted); font-weight: 500; }
+.frow { display: flex; gap: 12px; padding: 8px 10px; border-radius: 14px; background: var(--glass); align-items: center; min-height: 60px; flex: none; }
+.frow .info .title { -webkit-line-clamp: 1; }
+.frBtns { display: flex; gap: 6px; flex: none; }
+.settings { max-width: 640px; display: flex; flex-direction: column; gap: 8px; }
+.volRow { display: flex; align-items: center; gap: 14px; }
+.volRow input { flex: 1; accent-color: var(--accent); background: none; border: 0; padding: 0; }
+.note2 { margin: 0; font-size: 13px; }
+/* プロフィールの入力 */
+.pfForm { display: flex; flex-direction: column; gap: 14px; }
+.pfTop { display: flex; align-items: center; gap: 16px; }
+.pfPhoto { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pfPhoto small { flex-basis: 100%; }
+.cropper { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.cropCanvas { width: 260px; height: 260px; border-radius: 16px; background: #000; cursor: grab; touch-action: none; flex: none; }
+.cropCanvas:active { cursor: grabbing; }
+.cropSide { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 12px; }
+.cropSide input[type=range] { accent-color: var(--accent); background: none; border: 0; padding: 0; width: 100%; }
+.swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+.swatch { width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; border: 3px solid transparent; }
+.swatch.on { border-color: var(--text); }
+.av img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
+.field input { min-height: 48px; border-radius: 24px; padding: 0 20px; color: var(--text); }
+button.big { min-height: 64px; border-radius: 32px; font-size: 18px; }
+.joinRow { display: flex; gap: 8px; }
+#code { flex: 1; min-width: 0; min-height: 48px; border-radius: 24px; padding: 0 20px; text-transform: uppercase; letter-spacing: .25em; }
+.joinRow button { border-radius: 24px; padding: 0 24px; }
+#lastRoom { align-self: flex-start; color: var(--muted); padding: 8px 4px; }
+#lastRoom:hover { color: var(--text); }
+.msg { color: var(--danger); min-height: 1.5em; margin: 0; }
+.fine { font-size: 13px; margin: 8px 0 0; }
+
+/* ---- 部屋 ---- */
+#room { display: flex; flex-direction: column; height: 100%; }
+#roomHead { display: flex; flex-direction: column; gap: 6px; padding: 2px 2px 10px; border-bottom: 1px solid var(--line); }
+.rhTop { display: flex; align-items: center; gap: 2px; }
+#roomCode { font: 400 26px/1.2 "Dela Gothic One", "Yu Gothic UI", sans-serif; margin-right: 4px; }
+button.icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#roomHead button.icon { color: var(--muted); }
+#roomHead button.icon:hover { color: var(--text); }
+.conn { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-right: 6px; }
+.conn i, .sync i { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); transition: background .4s; flex: none; }
+.conn.ok { display: none; }
+.conn.lost i { background: var(--danger); }
+.rhMid { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.members { align-self: flex-start; display: flex; align-items: center; gap: 10px; padding: 4px 10px 4px 4px; border-radius: 22px; font-size: 14px; color: var(--muted); }
+.avatars { display: flex; }
+.av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--on-accent); border: 2px solid var(--bg); margin-left: -8px; position: relative; flex: none; }
+.av:first-child { margin-left: 0; }
+.av.host::after { content: ""; position: absolute; right: -3px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--warn); border: 2px solid var(--bg); }
+.roomNote { margin: 0; font-size: 13px; color: var(--muted); }
+
+#main { flex: 1; display: flex; gap: 16px; min-height: 0; padding: 16px; }
+#left { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#playerBox { flex: 1; position: relative; background: #000; border-radius: 16px; overflow: hidden; min-height: 240px; }
+#player { position: absolute; inset: 0; width: 100%; height: 100%; }
+#empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); pointer-events: none; padding: 24px; text-align: center; }
+
+#nowBar { display: flex; align-items: center; gap: 12px; min-height: 28px; padding: 0 4px; }
+#nowInfo { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#nowTitle { color: var(--text); font-weight: 500; }
+#nowBy { margin-left: 10px; font-size: 13px; }
+#activity { font-size: 13px; padding: 3px 12px; border-radius: 99px; background: rgba(143,227,200,.16); color: var(--ok); white-space: nowrap; animation: rise .3s var(--ease); }
+
+/* URLのプレビュー */
+#preview { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 18px; background: var(--glass); border: 1px solid rgba(201,188,255,.35); animation: rise .28s var(--ease); }
+#preview .thumb { width: 112px; height: 63px; }
+#preview .info { flex: 1; min-width: 0; }
+.pvBtns { display: flex; gap: 8px; }
+.pvBtns button { white-space: nowrap; }
+button.icon { width: 44px; padding: 0; }
+
+/* ドック */
+#dockWrap { display: flex; justify-content: center; }
+#dock { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 34px; background: var(--glass); border: 1px solid var(--line); box-shadow: 0 12px 40px rgba(0,0,0,.35); max-width: 100%; }
+button.round { width: 48px; height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+button.round svg { width: 20px; height: 20px; fill: currentColor; }
+#playBtn { width: 56px; height: 56px; }
+#playBtn svg { width: 22px; height: 22px; }
+.sync { display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 14px; white-space: nowrap; }
+.sync.ok i { background: var(--ok); }
+.sync.adj i { background: var(--warn); }
+.sync.lost i { background: var(--danger); }
+#urlPill { display: flex; }
+.ghostPill { border-radius: 24px; padding: 0 18px; color: var(--muted); white-space: nowrap; }
+#url { width: 0; min-height: 48px; border-radius: 24px; padding: 0 18px; transition: width .35s var(--spring); }
+#url.open { width: min(380px, 40vw); }
+
+/* ---- 右パネル ---- */
+#panel { width: var(--panel-w); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 22px; background: rgba(201,188,255,.06); border: 1px solid rgba(201,188,255,.18); min-height: 0; }
+#tabs { display: flex; gap: 4px; }
+.tab { flex: 1; border-radius: 22px; background: transparent; color: var(--muted); font-size: 14px; padding: 6px 8px; }
+.tab.active { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.count { font-size: 12px; margin-left: 2px; }
+.tabBody { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 4px 0; }
+.toolbar select { flex: 1; min-width: 0; min-height: 44px; }
+.toolbar input { flex: 1; min-width: 0; min-height: 44px; }
+.toolbar .note { flex: 1; font-size: 13px; color: var(--muted); }
+.empty-note { color: var(--muted); padding: 32px 16px; text-align: center; }
+
+/* 1行 = 1動画。行そのものを押すとメニュー。よく使う「次に」「削除」は外に出す */
+.item { display: flex; gap: 10px; padding: 8px; border-radius: 14px; background: var(--glass); align-items: center; min-height: 80px; flex: none; }
+.item.fresh { animation: rise .35s var(--ease); }
+.item.now { background: rgba(201,188,255,.14); }
+.item .main { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; text-align: left; padding: 0; background: transparent; border-radius: 10px; min-height: 64px; }
+.item .main:hover:not(:disabled) { background: transparent; }
+.thumb { width: 112px; height: 63px; flex: none; border-radius: 8px; background: #000 center/cover no-repeat; position: relative; }
+.thumb .dur { position: absolute; right: 4px; bottom: 4px; font-size: 11px; background: rgba(0,0,0,.8); padding: 0 4px; border-radius: 4px; }
+.thumb .idx { position: absolute; left: 4px; top: 4px; font-size: 11px; background: rgba(0,0,0,.8); padding: 0 5px; border-radius: 4px; }
+.info { flex: 1; min-width: 0; }
+.info .title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; line-height: 1.45; }
+.info .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.acts { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.acts button { min-height: 32px; padding: 2px 12px; font-size: 13px; white-space: nowrap; border-radius: 10px; }
+
+/* その場で「元に戻す」 */
+.undoRow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px; border: 1px dashed rgba(201,188,255,.5); min-height: 80px; flex: none; animation: rise .3s var(--ease); }
+.undoRow .txt { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring { width: 26px; height: 26px; flex: none; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3; }
+.ring .bg { stroke: rgba(238,240,255,.15); }
+.ring .fg { stroke: var(--accent); stroke-dasharray: 63; animation-name: ring; animation-timing-function: linear; animation-fill-mode: forwards; }
+
+/* ---- ダイアログ・メニュー(部屋の中では右側だけを覆い、プレイヤーには重ねない) ---- */
+#modalBack { position: fixed; inset: 0; background: rgba(10,12,30,.6); display: grid; place-items: center; z-index: 10; padding: 16px; }
+body.inRoom #modalBack { left: auto; width: calc(var(--panel-w) + 32px); background: rgba(10,12,30,.8); }
+#modal { background: var(--bg2); border: 1px solid var(--line); border-radius: 20px; padding: 18px; width: min(420px, 100%); max-height: 85vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; animation: pop .22s var(--spring); }
+#modal h3 { margin: 0 0 4px; font-size: 16px; }
+#modal p { white-space: pre-line; }
+#modal .menu button { width: 100%; text-align: left; min-height: 48px; }
+#modal .menu { display: flex; flex-direction: column; gap: 6px; }
+#modal .btns { display: flex; gap: 8px; justify-content: flex-end; }
+#modal .member { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#modal .member .mName { flex: 1; min-width: 0; }
+.item .nowMark { color: var(--ok); }
+label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+label.opt small { display: block; color: var(--muted); }
+#modal input { width: 100%; }
+#modal input[type=radio], #modal input[type=checkbox] { width: auto; margin-top: 5px; }
+#toast { position: fixed; right: 28px; bottom: 28px; width: calc(var(--panel-w) - 24px); background: var(--bg2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; display: flex; gap: 12px; align-items: center; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: rise .25s var(--ease); font-size: 14px; }
+#toast span { flex: 1; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes ring { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 63; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition: none !important; } }
+#code:placeholder-shown { letter-spacing: normal; }

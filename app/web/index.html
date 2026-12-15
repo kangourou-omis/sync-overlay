@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- Referer を抑制しない(YouTube RMF の要件) -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sync Overlay（仮）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- マイページ(部屋に入る前) -->
+  <section id="lobby">
+    <!-- はじめての起動: プロフィールを作る -->
+    <div id="setup" hidden>
+      <div id="setupCard">
+        <p class="lead muted">みんなで同じ動画を、同じ瞬間で。</p>
+        <h1 class="display">はじめまして</h1>
+        <p class="muted">部屋の参加者に表示される名前とアイコンを決めてください。あとからマイページで変えられます。</p>
+        <div id="setupForm"></div>
+      </div>
+    </div>
+
+    <div id="home" hidden>
+      <aside id="homeSide">
+        <div id="meCard">
+          <span id="meAvatar"></span>
+          <div class="meText"><div id="meName"></div><button id="editProfile" class="ghost small">プロフィールを編集</button></div>
+        </div>
+        <button id="create" class="primary big">部屋をつくる</button>
+        <div class="joinRow">
+          <label class="sr" for="code">部屋コード</label>
+          <input id="code" maxlength="6" placeholder="部屋コード(6文字)" autocomplete="off">
+          <button id="join">入る</button>
+        </div>
+        <button id="lastRoom" class="ghost" hidden></button>
+        <p id="lobbyMsg" class="msg" role="alert"></p>
+        <div id="fcBox">
+          <div class="muted">あなたのフレンドコード</div>
+          <div class="fcRow"><b id="myFriendCode"></b><button id="copyFriendCode" class="ghost small">コピー</button></div>
+        </div>
+        <p class="fine muted">非公式ツール(仮称)。YouTube の動画は YouTube のプレイヤーでそのまま再生します。</p>
+      </aside>
+      <main id="homeMain">
+        <nav id="homeTabs">
+          <button data-htab="mylist" class="tab active">マイリスト</button>
+          <button data-htab="watched" class="tab">見た動画</button>
+          <button data-htab="friends" class="tab">フレンド <span id="friendBadge" class="count"></span></button>
+          <button data-htab="settings" class="tab">設定</button>
+        </nav>
+        <div id="h-mylist" class="tabBody"></div>
+        <div id="h-watched" class="tabBody" hidden></div>
+        <div id="h-friends" class="tabBody" hidden></div>
+        <div id="h-settings" class="tabBody" hidden></div>
+      </main>
+    </div>
+  </section>
+
+  <!-- 部屋の中の画面 -->
+  <section id="room" hidden>
+
+    <div id="main">
+      <div id="left">
+        <!-- プレイヤーの上には何も重ねない(YouTube RMF)。お知らせやメニューも右側に出す -->
+        <div id="playerBox"><div id="player"></div><p id="empty">再生リストに動画を入れると再生が始まります</p></div>
+
+        <div id="nowBar">
+          <div id="nowInfo"><span id="nowTitle" class="muted">再生していません</span><span id="nowBy" class="muted"></span></div>
+          <span id="activity" hidden></span>
+        </div>
+
+        <!-- URLを貼ったときのプレビュー(ドックの上に出る。プレイヤーには重ならない) -->
+        <div id="preview" hidden>
+          <div id="pvThumb" class="thumb"></div>
+          <div class="info"><div id="pvTitle" class="title"></div><div class="sub muted">どうしますか？</div></div>
+          <div class="pvBtns">
+            <button id="addNow" class="primary">今すぐ再生</button>
+            <button id="addNext">次に再生</button>
+            <button id="addEnd">最後に追加</button>
+          </div>
+          <button id="pvClose" class="ghost icon" aria-label="やめる">✕</button>
+        </div>
+
+        <div id="dockWrap">
+          <div id="dock">
+            <button id="playBtn" class="round primary" aria-label="再生/一時停止"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playIcon" d="M7 4l13 8-13 8z"/></svg></button>
+            <button id="skipBtn" class="round" aria-label="次の動画へ" title="次の動画へ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l9 7-9 7zM17 5h2.5v14H17z"/></svg></button>
+            <span id="sync" class="sync" title=""><i></i><span>待機中</span></span>
+            <div id="urlPill">
+              <button id="urlOpen" class="ghostPill">＋ URLを貼る</button>
+              <input id="url" placeholder="YouTube の URL を貼り付け" autocomplete="off" hidden>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside id="panel">
+        <!-- 部屋の情報(上の帯はやめ、プレイヤーを画面のいちばん上から置く) -->
+        <div id="roomHead">
+          <div class="rhTop">
+            <b id="roomCode"></b>
+            <button id="copyCode" class="ghost icon" aria-label="部屋コードをコピー" title="部屋コードをコピー"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+            <span class="spacer"></span>
+            <span id="conn" class="conn"><i></i><span></span></span>
+            <button id="settingsBtn" class="ghost icon" aria-label="部屋の設定" title="部屋の設定" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+            <button id="leave" class="ghost small">退出</button>
+          </div>
+          <div class="rhMid">
+            <button id="membersBtn" class="ghost members" aria-label="参加者を見る"><span id="avatars" class="avatars"></span><span id="memberCount"></span></button>
+            <button id="inviteBtn" class="small">＋ フレンドを招待</button>
+          </div>
+          <p id="modeLabel" class="roomNote"></p>
+        </div>
+        <nav id="tabs">
+          <button data-tab="queue" class="tab active">次に流れる <span id="queueCount" class="count"></span></button>
+          <button data-tab="mylist" class="tab">マイリスト</button>
+          <button data-tab="history" class="tab">履歴</button>
+        </nav>
+        <div id="tab-queue" class="tabBody"></div>
+        <div id="tab-mylist" class="tabBody" hidden></div>
+        <div id="tab-history" class="tabBody" hidden></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ページ内のダイアログ・メニュー・お知らせ(VR内ではOS標準のダイアログが映らないため自前で出す)。部屋の中では右側にだけ出す -->
+  <div id="modalBack" hidden><div id="modal"></div></div>
+  <div id="toast" hidden></div>
+
+  <script src="js/ui.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/meta.js"></script>
+  <script src="js/mylists.js"></script>
+  <script src="js/sync.js"></script>
+  <script src="js/friends.js"></script>
+  <script src="js/panel.js"></script>
+  <script src="js/home.js"></script>
+</body>
+</html>

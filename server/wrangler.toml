@@ -1,0 +1,22 @@
+# 同期用の中継サーバー(Cloudflare Workers + Durable Objects)
+# 無料プランで動かす前提。無料プランの Durable Objects は SQLite 版のみなので new_sqlite_classes を使う。
+# 無料枠を超えた場合は課金ではなく、その日(UTC)の残りはエラーになる。
+name = "sync-overlay-server"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[[durable_objects.bindings]]
+name = "USERS"
+class_name = "User"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["User"]

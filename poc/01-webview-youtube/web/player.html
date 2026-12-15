@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- Referer を抑制しない(RMFの要件)。オリジンだけを送る既定の挙動にする。 -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>PoC01 player</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 13px sans-serif; }
+  /* プレイヤーの上には何も重ねない(RMF)。操作ボタンはプレイヤーの外側に置く。 */
+  #wrap { display: flex; flex-direction: column; height: 100%; }
+  #player { flex: 1; }
+  #bar { padding: 6px 10px; display: flex; gap: 8px; align-items: center; }
+  #status { margin-left: auto; opacity: .8; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="player"></div>
+  <div id="bar">
+    <button id="play">再生</button>
+    <button id="pause">一時停止</button>
+    <button id="seek">30秒へシーク</button>
+    <button id="rates">対応再生速度</button>
+    <span id="status">読み込み中</span>
+  </div>
+</div>
+<script>
+  const send = (m) => { document.getElementById('status').textContent = m; window.chrome?.webview?.postMessage(m); };
+  const videoId = new URLSearchParams(location.search).get('v') || 'M7lc1UVf-VE';
+  send(`origin=${location.origin}`);
+
+  const tag = document.createElement('script');
+  tag.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(tag);
+
+  const STATES = { '-1': 'unstarted', 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering', 5: 'cued' };
+  let player;
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player('player', {
+      videoId,
+      width: '100%',
+      height: '100%',
+      playerVars: { origin: location.origin, playsinline: 1 },
+      events: {
+        onReady: () => {
+          send('ready');
+          // ?auto=1 のときは自動テスト: ミュート再生 → 5秒後に30秒へシーク → 対応速度を報告
+          if (new URLSearchParams(location.search).get('auto') === '1') {
+            // ?sound=1 なら音ありで確認する(ミュート解除して音量50%)
+            if (new URLSearchParams(location.search).get('sound') === '1') { player.unMute(); player.setVolume(50); }
+            else player.mute();
+            player.playVideo();
+            setTimeout(() => player.seekTo(30, true), 5000);
+            setTimeout(() => send(`AUTOTEST t=${player.getCurrentTime().toFixed(2)} state=${STATES[player.getPlayerState()]} rates=${JSON.stringify(player.getAvailablePlaybackRates())}`), 9000);
+          }
+        },
+        onStateChange: (e) => send(`state=${STATES[e.data] ?? e.data} t=${player.getCurrentTime().toFixed(2)}`),
+        onError: (e) => send(`ERROR=${e.data}`),
+      },
+    });
+  };
+
+  document.getElementById('play').onclick = () => player?.playVideo();
+  document.getElementById('pause').onclick = () => player?.pauseVideo();
+  document.getElementById('seek').onclick = () => player?.seekTo(30, true);
+  document.getElementById('rates').onclick = () => send(`rates=${JSON.stringify(player?.getAvailablePlaybackRates())}`);
+</script>
+</body>
+</html>

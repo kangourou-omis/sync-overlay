@@ -1,0 +1,106 @@
+// 自分のプロフィール・設定・見た動画の記録・フレンド用の身元(すべてこのPCにだけ保存)
+window.SO = window.SO || {};
+
+(() => {
+  const params = new URLSearchParams(location.search);
+  SO.SERVER = params.get("server") || "ws://127.0.0.1:8787";
+  SO.CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 見間違えやすい 0/O, 1/I は使わない
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  const randCode = (n) => { const a = new Uint32Array(n); crypto.getRandomValues(a); return Array.from(a, (x) => SO.CODE_CHARS[x % SO.CODE_CHARS.length]).join(""); };
+  SO.randCode = randCode;
+
+  // ---- プロフィール ----
+  SO.COLORS = ["#C9BCFF", "#8FE3C8", "#FFD27A", "#FFB7C9", "#9FD0FF", "#F4B183"];
+  const listeners = [];
+  SO.profile = {
+    get() {
+      const p = load("profile", null);
+      if (p) return p;
+      // 以前の版で入れた名前があれば引き継ぐ
+      const old = localStorage.getItem("name");
+      return old ? { name: old, color: SO.COLORS[0], photo: null } : null;
+    },
+    set(p) { save("profile", p); listeners.forEach((f) => f(p)); },
+    onChange(f) { listeners.push(f); },
+  };
+  // テストで名前を指定したとき
+  if (params.get("name")) SO.profile.set({ ...(SO.profile.get() || { color: SO.COLORS[0], photo: null }), name: params.get("name") });
+
+  // 画像ファイル → 元画像(長い辺640pxまで。位置や大きさを後で調整し直すために、このPCにだけ保存)
+  SO.loadImage = (file) => new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 640 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL("image/jpeg", 0.9));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+  // 元画像と切り抜き位置 → 96px のアイコン(部屋の人・フレンドに送るので軽くする)
+  // crop: { x, y: 中心からのずれ(枠の大きさに対する割合), z: 拡大率(1 = 枠いっぱい) }
+  SO.cropGeom = (img, size, crop) => {
+    const sc = (size / Math.min(img.width, img.height)) * (crop?.z || 1);
+    const w = img.width * sc, h = img.height * sc;
+    return { w, h, x: (size - w) / 2 + (crop?.x || 0) * size, y: (size - h) / 2 + (crop?.y || 0) * size };
+  };
+  SO.renderIcon = (img, crop) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 96;
+    const g = SO.cropGeom(img, 96, crop);
+    c.getContext("2d").drawImage(img, g.x, g.y, g.w, g.h);
+    let q = 0.85, url = c.toDataURL("image/jpeg", q);
+    while (url.length > 14000 && q > 0.3) url = c.toDataURL("image/jpeg", (q -= 0.15));
+    return url;
+  };
+
+  // アイコン(写真があれば写真、なければ色と頭文字)
+  SO.avatarEl = (who, host = false, size = 0) => {
+    const name = who?.name || "?";
+    const showPhoto = who?.photo && (who.self || SO.settings.get().showPhotos);
+    const e = SO.el("span", { class: "av" + (host ? " host" : ""), title: name + (host ? "（ホスト）" : ""),
+      style: `background:${who?.color || SO.COLORS[0]}` + (size ? `;width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px` : "") },
+      showPhoto ? SO.el("img", { src: who.photo, alt: "" }) : [...name][0]);
+    return e;
+  };
+
+  // ---- 設定 ----
+  const DEF = { volume: 70, defaultMode: "open", showPhotos: true };
+  const setListeners = [];
+  SO.settings = {
+    get() { return { ...DEF, ...load("settings", {}) }; },
+    set(patch) { const v = { ...SO.settings.get(), ...patch }; save("settings", v); setListeners.forEach((f) => f(v)); },
+    onChange(f) { setListeners.push(f); },
+  };
+
+  // ---- 見た動画の記録(自分用) ----
+  const MAX_WATCH = 300;
+  const watchListeners = [];
+  SO.watchlog = {
+    all() { return load("watchlog", []); },
+    add(e) {
+      const list = SO.watchlog.all();
+      if (list[0]?.videoId === e.videoId && list[0]?.room === e.room) return; // 同じ動画の連続は1件に
+      list.unshift({ ...e, at: Date.now() });
+      save("watchlog", list.slice(0, MAX_WATCH));
+      watchListeners.forEach((f) => f());
+    },
+    clear() { save("watchlog", []); watchListeners.forEach((f) => f()); },
+    onChange(f) { watchListeners.push(f); },
+  };
+
+  // ---- フレンド用の身元(フレンドコードは人に教えるもの、秘密の値は誰にも送らない※サーバーで本人確認にだけ使う) ----
+  SO.identity = {
+    get() {
+      let id = load("identity", null);
+      if (!id) { id = { code: randCode(8), secret: randCode(32) }; save("identity", id); }
+      return id;
+    },
+    renew() { const id = { code: randCode(8), secret: randCode(32) }; save("identity", id); return id; },
+  };
+  SO.fmtCode = (c) => (c ? c.slice(0, 4) + "-" + c.slice(4) : "");
+})();

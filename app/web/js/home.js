@@ -1,0 +1,251 @@
+// マイページ(部屋に入る前の画面)
+//  - はじめての起動ではプロフィールを作る(名前は毎回入れない)
+//  - 左: 自分のカード・部屋をつくる/入る・前回の部屋・フレンドコード
+//  - 右: マイリストの編集 / 見た動画 / フレンド / 設定
+(() => {
+  const { $, el, ui, meta } = SO;
+  const R = SO.room;
+  const F = SO.friends;
+
+  // ---- 写真の位置と大きさの調整(ドラッグで移動、スライダーかホイールで拡大) ----
+  function cropper(src, crop, onDone, onCancel) {
+    const S = 260;
+    const canvas = el("canvas", { width: S, height: S, class: "cropCanvas", "aria-label": "ドラッグで写真の位置を調整" });
+    const zoom = el("input", { type: "range", min: 1, max: 4, step: 0.01, value: crop?.z || 1, "aria-label": "写真の大きさ" });
+    const st = { x: crop?.x || 0, y: crop?.y || 0, z: crop?.z || 1 };
+    const img = new Image();
+    const clamp = () => {
+      const g = SO.cropGeom(img, S, st);
+      const mx = (g.w - S) / 2 / S, my = (g.h - S) / 2 / S;
+      st.x = Math.max(-mx, Math.min(mx, st.x)); st.y = Math.max(-my, Math.min(my, st.y));
+    };
+    const draw = () => {
+      if (!img.width) return;
+      clamp();
+      const c = canvas.getContext("2d"), g = SO.cropGeom(img, S, st);
+      c.clearRect(0, 0, S, S);
+      c.drawImage(img, g.x, g.y, g.w, g.h);
+      c.fillStyle = "rgba(10,12,30,.62)";
+      c.beginPath(); c.rect(0, 0, S, S); c.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2, true); c.fill();
+      c.strokeStyle = "rgba(238,240,255,.85)"; c.lineWidth = 2;
+      c.beginPath(); c.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); c.stroke();
+    };
+    img.onload = draw;
+    img.src = src;
+    let last = null;
+    canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); last = { x: e.clientX, y: e.clientY }; });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!last) return;
+      const r = canvas.getBoundingClientRect(), k = S / r.width;
+      st.x += ((e.clientX - last.x) * k) / S; st.y += ((e.clientY - last.y) * k) / S;
+      last = { x: e.clientX, y: e.clientY }; draw();
+    });
+    canvas.addEventListener("pointerup", () => (last = null));
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      st.z = Math.max(1, Math.min(4, st.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); zoom.value = st.z; draw();
+    }, { passive: false });
+    zoom.addEventListener("input", () => { st.z = Number(zoom.value); draw(); });
+    return el("div", { class: "cropper" },
+      canvas,
+      el("div", { class: "cropSide" },
+        el("p", { class: "muted", style: "margin:0;font-size:13px" }, "ドラッグで位置、スライダーかホイールで大きさを調整します。丸の中がアイコンになります。"),
+        el("label", { class: "field" }, el("span", {}, "大きさ"), zoom),
+        el("div", { class: "pfPhoto" },
+          el("button", { class: "small primary", onclick: () => onDone(SO.renderIcon(img, st), { ...st }) }, "この位置で決定"),
+          el("button", { class: "small ghost", onclick: onCancel }, "やめる"))));
+  }
+
+  // ---- プロフィールの入力欄(はじめての起動と、編集の両方で使う) ----
+  function profileForm(p, onDone, doneLabel) {
+    const cur = { name: p?.name || "", color: p?.color || SO.COLORS[0], photo: p?.photo || null, photoSrc: p?.photoSrc || null, crop: p?.crop || null };
+    const nameIn = el("input", { value: cur.name, maxlength: 24, placeholder: "名前", "aria-label": "名前", autocomplete: "off" });
+    const preview = el("span", { class: "pfPreview" });
+    const msg = el("p", { class: "msg" });
+    const file = el("input", { type: "file", accept: "image/*", hidden: true });
+    const photoBtn = el("button", { class: "small", onclick: () => file.click() }, "写真を選ぶ");
+    const clearBtn = el("button", { class: "small ghost", onclick: () => { cur.photo = cur.photoSrc = cur.crop = null; draw(); } }, "写真を外す");
+    const adjustBtn = el("button", { class: "small", onclick: () => openCrop(cur.photoSrc || cur.photo, cur.crop) }, "位置と大きさを調整");
+    const cropBox = el("div", { hidden: true });
+    let top; // 写真とボタンの段(調整中は隠す)
+    function openCrop(src, crop) {
+      cropBox.replaceChildren(cropper(src, crop, (icon, c) => {
+        cur.photo = icon; cur.photoSrc = src; cur.crop = c;
+        cropBox.hidden = true; top.hidden = false; draw();
+      }, () => { cropBox.hidden = true; top.hidden = false; }));
+      cropBox.hidden = false; top.hidden = true;
+    }
+    const swatches = el("div", { class: "swatches", role: "radiogroup", "aria-label": "アイコンの色" });
+    function draw() {
+      cur.name = nameIn.value.trim();
+      preview.replaceChildren(SO.avatarEl({ ...cur, name: cur.name || "?", self: true }, false, 72));
+      swatches.replaceChildren(...SO.COLORS.map((c) => el("button", {
+        class: "swatch" + (c === cur.color ? " on" : ""), style: `background:${c}`, role: "radio", "aria-checked": String(c === cur.color), "aria-label": c,
+        onclick: () => { cur.color = c; draw(); },
+      })));
+      clearBtn.hidden = adjustBtn.hidden = !cur.photo;
+    }
+    nameIn.addEventListener("input", draw);
+    file.addEventListener("change", async () => {
+      if (!file.files[0]) return;
+      try { openCrop(await SO.loadImage(file.files[0]), null); } catch { msg.textContent = "この画像は読み込めませんでした"; }
+      file.value = "";
+    });
+    const done = el("button", { class: "primary", onclick: () => {
+      cur.name = nameIn.value.trim();
+      if (!cur.name) { msg.textContent = "名前を入れてください"; return; }
+      onDone({ ...cur });
+    } }, doneLabel);
+    nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter") done.click(); });
+    draw();
+    top = el("div", { class: "pfTop" }, preview, el("div", { class: "pfPhoto" }, photoBtn, adjustBtn, clearBtn, file,
+      el("small", { class: "muted" }, "写真は96pxに小さくして、同じ部屋の人とフレンドにだけ送られます")));
+    const form = el("div", { class: "pfForm" }, top, cropBox,
+      el("label", { class: "field" }, el("span", {}, "名前（部屋の参加者に表示されます）"), nameIn),
+      el("div", { class: "field" }, el("span", {}, "アイコンの色"), swatches),
+      msg, done);
+    form.openCrop = openCrop; // 自動テスト用
+    return form;
+  }
+
+  // ---- 画面の切り替え ----
+  function show() {
+    const p = SO.profile.get();
+    $("setup").hidden = !!p;
+    $("home").hidden = !p;
+    if (!p) {
+      $("setupForm").replaceChildren(profileForm(null, (np) => { SO.profile.set(np); show(); }, "はじめる"));
+      return;
+    }
+    renderSide();
+    renderTab();
+  }
+
+  function renderSide() {
+    const p = SO.profile.get();
+    $("meAvatar").replaceChildren(SO.avatarEl({ ...p, self: true }, false, 56));
+    $("meName").textContent = p.name;
+    const last = localStorage.getItem("lastRoom");
+    $("lastRoom").hidden = !last;
+    if (last) $("lastRoom").textContent = `前回の部屋 ${last} に戻る`;
+    $("myFriendCode").textContent = SO.fmtCode(SO.identity.get().code);
+  }
+  $("editProfile").onclick = () => {
+    ui.custom([el("h3", {}, "プロフィールを編集"),
+      profileForm(SO.profile.get(), (np) => { SO.profile.set(np); ui.close(); renderSide(); }, "保存"),
+      el("div", { class: "btns" }, el("button", { class: "ghost", onclick: () => ui.close() }, "やめる"))]);
+  };
+  $("lastRoom").onclick = () => R.enter(localStorage.getItem("lastRoom"));
+  $("copyFriendCode").onclick = () => { navigator.clipboard?.writeText(SO.fmtCode(SO.identity.get().code)); ui.toast("フレンドコードをコピーしました", null, 2500); };
+
+  // ---- タブ ----
+  let tab = "mylist";
+  document.querySelectorAll("#homeTabs .tab").forEach((b) => (b.onclick = () => {
+    tab = b.dataset.htab;
+    document.querySelectorAll("#homeTabs .tab").forEach((x) => x.classList.toggle("active", x === b));
+    for (const t of ["mylist", "watched", "friends", "settings"]) $("h-" + t).hidden = t !== tab;
+    renderTab();
+  }));
+  function renderTab() {
+    if ($("home").hidden) return;
+    if (tab === "mylist") SO.renderMylist($("h-mylist"), false);
+    if (tab === "watched") renderWatched();
+    if (tab === "friends") renderFriends();
+    if (tab === "settings") renderSettings();
+  }
+
+  // ---- 見た動画 ----
+  const fmtWhen = (t) => {
+    const d = new Date(t), now = new Date();
+    const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+    return d.toDateString() === now.toDateString() ? `今日 ${hm}` : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+  };
+  function renderWatched() {
+    const list = SO.watchlog.all();
+    const tools = el("div", { class: "toolbar" },
+      el("span", { class: "note" }, list.length ? `${list.length}件（このPCにだけ保存）` : ""),
+      list.length ? el("button", { class: "small ghost danger", onclick: async () => {
+        if (await ui.confirm("見た動画の記録をすべて消しますか？", "消す", true)) SO.watchlog.clear();
+      } }, "記録を消す") : null);
+    const rows = list.map((w) => SO.itemRow(w.videoId, w.title, {
+      by: `${fmtWhen(w.at)}・部屋 ${w.room}`,
+      buttons: [el("button", { onclick: () => SO.saveToMylist([w.videoId]) }, "☆ マイリスト")],
+    }));
+    $("h-watched").replaceChildren(tools, ...(rows.length ? rows : [el("div", { class: "empty-note" }, "部屋で見た動画がここに残ります")]));
+  }
+  SO.watchlog.onChange(() => { if (tab === "watched") renderTab(); });
+
+  // ---- フレンド ----
+  function renderFriends() {
+    const box = $("h-friends");
+    const codeIn = el("input", { placeholder: "相手のフレンドコード(例: K7Q2-XM4P)", "aria-label": "相手のフレンドコード", maxlength: 9, autocomplete: "off" });
+    const send = () => {
+      const c = codeIn.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+      if (!/^[A-Z0-9]{8}$/.test(c)) { ui.toast("フレンドコードは8文字です"); return; }
+      if (c === SO.identity.get().code) { ui.toast("自分のコードです"); return; }
+      if (F.request(c)) { codeIn.value = ""; ui.toast("フレンド申請を送りました", null, 2500); }
+    };
+    codeIn.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+    const section = (title, nodes) => nodes.length ? [el("h4", { class: "secTitle" }, title), ...nodes] : [];
+    const row = (who, sub, ...buttons) => el("div", { class: "frow" }, SO.avatarEl(who, false, 44), el("div", { class: "info" },
+      el("div", { class: "title" }, who.name), sub ? el("div", { class: "sub" }, sub) : null), el("div", { class: "frBtns" }, buttons));
+    box.replaceChildren(...[
+      el("p", { class: "muted", style: "margin:4px 0 8px" }, "フレンドになると、部屋の中から招待を送り合えます。オンラインかどうかや、どの部屋にいるかは表示されません。"),
+      el("div", { class: "toolbar" }, codeIn, el("button", { class: "primary", onclick: send }, "申請する")),
+      F.ready ? null : el("p", { class: "muted" }, "フレンドのサーバーにつないでいます…"),
+      ...section(`届いた申請（${F.incoming.length}）`, F.incoming.map((f) => row({ name: f.name }, SO.fmtCode(f.code),
+        el("button", { class: "small primary", onclick: () => F.accept(f.code) }, "承認"),
+        el("button", { class: "small ghost", onclick: () => F.decline(f.code) }, "断る")))),
+      ...section(`フレンド（${F.friends.length}）`, F.friends.map((f) => row(F.who(f.code, f.name), SO.fmtCode(f.code),
+        el("button", { class: "small ghost danger", onclick: async () => {
+          if (await ui.confirm(`${f.name} さんをフレンドから削除しますか？\n相手のフレンド一覧からも消えます。`, "削除", true)) F.remove(f.code);
+        } }, "削除")))),
+      ...section(`送った申請（${F.sent.length}）`, F.sent.map((c) => row({ name: SO.fmtCode(c) }, "相手の承認待ち",
+        el("button", { class: "small ghost", onclick: () => F.cancel(c) }, "取り消す")))),
+      F.ready && !F.friends.length && !F.incoming.length && !F.sent.length
+        ? el("div", { class: "empty-note" }, "左下の自分のフレンドコードを相手に教えるか、相手のコードを入れて申請してください") : null,
+    ].filter(Boolean));
+  }
+  F.onChange(() => {
+    $("friendBadge").textContent = F.incoming.length || "";
+    if (tab === "friends") renderTab();
+  });
+
+  // ---- 設定 ----
+  function renderSettings() {
+    const s = SO.settings.get();
+    const vol = el("input", { type: "range", min: 0, max: 100, value: s.volume, "aria-label": "音量" });
+    const volText = el("span", { class: "muted" }, `${s.volume}`);
+    vol.addEventListener("input", () => { volText.textContent = vol.value; SO.settings.set({ volume: Number(vol.value) }); });
+    const mode = (v, label, desc) => el("label", { class: "opt" },
+      el("input", { type: "radio", name: "defMode", checked: s.defaultMode === v, onchange: () => SO.settings.set({ defaultMode: v }) }),
+      el("div", {}, label, el("small", {}, desc)));
+    const photos = el("input", { type: "checkbox", checked: s.showPhotos, onchange: () => SO.settings.set({ showPhotos: photos.checked }) });
+    $("h-settings").replaceChildren(el("div", { class: "settings" },
+      el("h4", { class: "secTitle" }, "音量"),
+      el("div", { class: "volRow" }, vol, volText),
+      el("p", { class: "muted note2" }, "部屋に入ったときの動画の音量です。部屋の中でもここで変えた値が使われます。"),
+      el("h4", { class: "secTitle" }, "部屋をつくるときの決まり"),
+      mode("open", "みんなで（おすすめ）", "ゲストも再生・停止・シーク・スキップ・並び替えができる"),
+      mode("host", "ホスト中心", "ゲストは再生リストへの追加と、自分が入れた動画の削除だけ"),
+      el("h4", { class: "secTitle" }, "表示"),
+      el("label", { class: "opt" }, photos, el("div", {}, "ほかの人のアイコン写真を表示する", el("small", {}, "オフにすると、色と頭文字だけで表示します"))),
+      el("p", { class: "muted note2" }, "VRでの表示の位置や大きさは、VR表示を組み込んだあとにここへ追加します。"),
+    ));
+  }
+
+  SO.profile.onChange(() => { if (!$("home").hidden) renderSide(); });
+  SO.mylists.onChange(() => { if (tab === "mylist" && !$("home").hidden) renderTab(); });
+  R.on("lobby", show);
+  show();
+
+  // 自動テスト用: ?testcrop=1 でプロフィール編集を開き、試験用の画像で調整画面を出す
+  if (new URLSearchParams(location.search).get("testcrop") === "1") setTimeout(() => {
+    $("editProfile").click();
+    const c = document.createElement("canvas"); c.width = 400; c.height = 300;
+    const g = c.getContext("2d"); const gr = g.createLinearGradient(0, 0, 400, 300);
+    gr.addColorStop(0, "#C9BCFF"); gr.addColorStop(1, "#8FE3C8"); g.fillStyle = gr; g.fillRect(0, 0, 400, 300);
+    g.fillStyle = "#1B1F3A"; g.beginPath(); g.arc(200, 150, 60, 0, Math.PI * 2); g.fill();
+    setTimeout(() => document.querySelector("#modal .pfForm").openCrop(c.toDataURL("image/jpeg"), { x: 0.05, y: 0, z: 1.4 }), 300);
+  }, 2000);
+})();

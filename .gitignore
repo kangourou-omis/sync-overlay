@@ -1,0 +1,9 @@
+bin/
+obj/
+webview-data/
+*.log
+.vs/
+*.user
+node_modules/
+.wrangler/
+.dev.vars
