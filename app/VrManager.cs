@@ -20,8 +20,9 @@ namespace SyncOverlay;
 internal sealed class VrManager : IDisposable
 {
     // 手首のチップの置き場所(左コントローラー基準)。手の甲の少し上に、顔の方へ傾けて置く。
-    private static readonly HmdMatrix34_t ChipRel = VrMath.RotX(-70, new Vector3(0f, 0.03f, 0.14f));
-    private const float ChipWidth = 0.12f;
+    private static readonly HmdMatrix34_t ChipRel = VrMath.RotX(-60, new Vector3(0f, 0.03f, 0.14f));
+    private const float ChipWidth = 0.14f;   // 横14cm・縦3.5cm
+    private const float ChipHitMargin = 0.006f; // 当たり判定は見た目より上下左右 6mm だけ広げる
 
     private readonly Form _form;
     private readonly string _key;
@@ -300,10 +301,15 @@ internal sealed class VrManager : IDisposable
         UI(() => { _lastStatus = ""; Tick(); });
     }
 
+    private bool _chipHover;
+    private int _chipMinute = -1;
+
     private void DrawChip()
     {
         if (_chip == null) return;
-        using var bmp = VrArt.Chip(_chipInfo.title, _chipInfo.sub, _chipInfo.lamp, _screenOpen);
+        var now = DateTime.Now;
+        _chipMinute = now.Hour * 60 + now.Minute;
+        using var bmp = VrArt.Chip(_chipInfo.title, _chipInfo.sub, _chipInfo.lamp, _screenOpen, _chipHover, now);
         _chip.SetImage(bmp, _cap);
     }
 
@@ -389,7 +395,8 @@ internal sealed class VrManager : IDisposable
                             best = d3; h.Target = 3; point = p3;
                             h.KbUv = new Vector2(ku, kv);
                         }
-                        if (h.Right && chipOk && VrMath.Hit(chipWorld, _chip.Width, _chip.Aspect, h.S.Origin, h.S.Dir, out _, out _, out var d2, out var p2) && d2 < best)
+                        if (h.Right && chipOk && VrMath.Hit(chipWorld, _chip.Width + ChipHitMargin * 2,
+                            (_chip.Width * _chip.Aspect + ChipHitMargin * 2) / (_chip.Width + ChipHitMargin * 2), h.S.Origin, h.S.Dir, out _, out _, out var d2, out var p2) && d2 < best)
                         {
                             best = d2; h.Target = 2; point = p2;
                         }
@@ -431,6 +438,11 @@ internal sealed class VrManager : IDisposable
                         foreach (var h in hands)
                             if (h.Grabbing) h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay.Transform);
                     }
+
+                    // チップ: 指しているときは明るくする。時計は分が変わったら描き直す
+                    var chipHover = hands.Any(x => x.Target == 2);
+                    var minute = DateTime.Now.Hour * 60 + DateTime.Now.Minute;
+                    if (chipHover != _chipHover || minute != _chipMinute) { _chipHover = chipHover; DrawChip(); }
 
                     // キーボード: 指しているキーを明るくする(両手で指していたら最後に操作した手)
                     if (_kb is { IsOpen: true })
@@ -707,8 +719,17 @@ internal sealed class VrManager : IDisposable
     /// <summary>確認用: 手首のチップの絵を PNG に保存する。</summary>
     public void SaveChipPng(string path)
     {
-        using var bmp = VrArt.Chip("【テスト】とても長い動画のタイトルがここに入ります。省略されるか確認", "ABC123 ・ 3人 ・ みんなとそろっています", "ok", false);
-        bmp.Save(path);
+        var t = new DateTime(2026, 12, 15, 21, 45, 0);
+        using var a = VrArt.Chip("【テスト】とても長い動画のタイトルがここに入ります。省略されるか確認", "ABC123 ・ 3人 ・ みんなとそろっています", "ok", false, false, t);
+        using var b = VrArt.Chip("作業用BGM", "ABC123 ・ 3人 ・ みんなとそろっています", "ok", false, true, t);
+        using var c = VrArt.Chip("Sync Overlay", "部屋に入っていません", "idle", true, false, t);
+        using var all = new Bitmap(a.Width, a.Height * 3 + 20);
+        using (var g = Graphics.FromImage(all))
+        {
+            g.Clear(Color.FromArgb(0x50, 0x50, 0x50));
+            g.DrawImage(a, 0, 0); g.DrawImage(b, 0, a.Height + 10); g.DrawImage(c, 0, a.Height * 2 + 20);
+        }
+        all.Save(path);
     }
 
     private static ID3D11Texture2D CopyRegion(WindowCapture cap, ID3D11Texture2D src, Rectangle crop)

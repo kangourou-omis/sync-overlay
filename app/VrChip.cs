@@ -110,21 +110,34 @@ internal static class VrArt
     private static readonly Color Lilac = Color.FromArgb(0xC9, 0xBC, 0xFF);
     private static readonly Color Muted = Color.FromArgb(0xA9, 0xAE, 0xD6);
 
-    public static Bitmap Chip(string title, string sub, string lamp, bool open)
+    /// <summary>
+    /// 手首のチップ(横長の帯)。左に現在時刻、中央に再生中のタイトルとそろい具合、右に開く/閉じる。
+    /// hover: 指しているとき(枠とボタンを明るくする)。
+    /// </summary>
+    public static Bitmap Chip(string title, string sub, string lamp, bool open, bool hover, DateTime now)
     {
-        const int W = 512, H = 128;
+        const int W = 640, H = 160;
         var bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb);
         using var g = Graphics.FromImage(bmp);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         g.Clear(Color.Transparent);
-        using (var path = Round(new RectangleF(2, 2, W - 4, H - 4), 28))
+        using (var path = Round(new RectangleF(3, 3, W - 6, H - 6), 34))
         {
-            using var bg = new SolidBrush(Navy);
+            using var bg = new SolidBrush(hover ? Color.FromArgb(245, 0x2A, 0x2F, 0x55) : Navy);
             g.FillPath(bg, path);
-            using var pen = new Pen(Color.FromArgb(open ? 200 : 90, Lilac), 3);
+            using var pen = new Pen(Color.FromArgb(hover ? 255 : open ? 200 : 90, Lilac), hover ? 5 : 3);
             g.DrawPath(pen, path);
         }
+        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
+        // 左: 現在時刻
+        using (var fClock = new Font("Yu Gothic UI", 44, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var cb = new SolidBrush(Color.FromArgb(0xEE, 0xF0, 0xFF)))
+            g.DrawString(now.ToString("H:mm"), fClock, cb, new RectangleF(14, 0, 136, H), center);
+        using (var div = new Pen(Color.FromArgb(70, Lilac), 2)) g.DrawLine(div, 152, 30, 152, H - 30);
+
+        // 中央: ランプ・タイトル・状態
         var lampColor = lamp switch
         {
             "ok" => Color.FromArgb(0x8F, 0xE3, 0xC8),
@@ -132,24 +145,26 @@ internal static class VrArt
             "lost" => Color.FromArgb(0xFF, 0x9D, 0xB0),
             _ => Muted,
         };
-        using (var lb = new SolidBrush(lampColor)) g.FillEllipse(lb, 28, 34, 20, 20);
+        using (var lb = new SolidBrush(lampColor)) g.FillEllipse(lb, 172, 44, 20, 20);
+        using var ell = new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter };
+        using var fTitle = new Font("Yu Gothic UI", 30, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var fSub = new Font("Yu Gothic UI", 23, FontStyle.Regular, GraphicsUnit.Pixel);
+        const float btnW = 124;
+        var textR = W - btnW - 30;
+        using (var tb = new SolidBrush(Color.FromArgb(0xEE, 0xF0, 0xFF))) g.DrawString(title, fTitle, tb, new RectangleF(200, 32, textR - 200, 44), ell);
+        using (var sb = new SolidBrush(Muted)) g.DrawString(sub, fSub, sb, new RectangleF(170, 88, textR - 170, 36), ell);
 
-        // 右端: 開く/閉じる
-        using (var btn = Round(new RectangleF(W - 118, 30, 96, 68), 20))
+        // 右: 開く/閉じる
+        var br = new RectangleF(W - btnW - 22, 28, btnW, H - 56);
+        using (var btn = Round(br, 24))
         {
-            using var b = new SolidBrush(open ? Color.FromArgb(60, Lilac) : Lilac);
+            var fill = open ? Color.FromArgb(hover ? 110 : 60, Lilac) : hover ? Color.White : Lilac;
+            using var b = new SolidBrush(fill);
             g.FillPath(b, btn);
         }
-        using var fBtn = new Font("Yu Gothic UI", 20, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        using (var tb = new SolidBrush(open ? Lilac : Color.FromArgb(0x14, 0x17, 0x33)))
-            g.DrawString(open ? "閉じる" : "開く", fBtn, tb, new RectangleF(W - 118, 30, 96, 68), center);
-
-        using var ell = new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter };
-        using var fTitle = new Font("Yu Gothic UI", 28, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var fSub = new Font("Yu Gothic UI", 21, FontStyle.Regular, GraphicsUnit.Pixel);
-        using (var tb = new SolidBrush(Color.FromArgb(0xEE, 0xF0, 0xFF))) g.DrawString(title, fTitle, tb, new RectangleF(60, 22, W - 196, 40), ell);
-        using (var sb = new SolidBrush(Muted)) g.DrawString(sub, fSub, sb, new RectangleF(28, 72, W - 164, 32), ell);
+        using var fBtn = new Font("Yu Gothic UI", 28, FontStyle.Bold, GraphicsUnit.Pixel);
+        using (var tb = new SolidBrush(open ? (hover ? Color.White : Lilac) : Color.FromArgb(0x14, 0x17, 0x33)))
+            g.DrawString(open ? "閉じる" : "開く", fBtn, tb, br, center);
         return bmp;
     }
 
