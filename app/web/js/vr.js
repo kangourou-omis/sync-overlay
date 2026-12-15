@@ -1,6 +1,6 @@
 // VR まわりのページ側(デスクトップアプリでだけ動く)
 // ・手首のチップに出す内容(再生中のタイトル・そろい具合)を C# へ送る
-// ・VRのポインターで文字の欄を押したら SteamVR のキーボードを出す
+// ・VRのポインターで文字の欄を押したら、アプリのVRキーボードを出す
 // ・検索タブ: YouTube のサイトの検索結果を、アプリ(C#)が右パネルの検索欄の場所に重ねて表示する
 (() => {
   const { $ } = SO;
@@ -36,7 +36,7 @@
   setInterval(sendChip, 2000);
   sendChip();
 
-  // ---- SteamVR のキーボード ----
+  // ---- VRキーボード ----
   // C# は VR のポインターで押した直後に vrClicked() を呼ぶ。そのとき文字の欄が選ばれていたらキーボードを出す。
   let kbTarget = null;
   const isText = (e) => e && ((e.tagName === "INPUT" && /^(text|search|url|)$/.test(e.type)) || e.tagName === "TEXTAREA");
@@ -45,7 +45,7 @@
   document.addEventListener("pointerdown", (e) => { lastDown = e.target; }, true);
   app.vrClicked = () => {
     const e = document.activeElement;
-    if (!isText(e) || e === kbTarget || !(lastDown && (lastDown === e || e.contains(lastDown) || lastDown.contains?.(e)))) return;
+    if (!isText(e) || !(lastDown && (lastDown === e || e.contains(lastDown) || lastDown.contains?.(e)))) return;
     kbTarget = e;
     post({ op: "keyboard", text: e.value || "", desc: e.placeholder || e.getAttribute("aria-label") || "" });
   };

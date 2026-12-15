@@ -13,7 +13,8 @@ namespace SyncOverlay;
 /// VR表示のまとめ役。
 /// ・SteamVR が「すでに」動いている時だけオーバーレイを出す(こちらから SteamVR を起動しない)
 /// ・左手首に小さなチップ。指してトリガーで大きな画面を開く/閉じる(閉じている間は自分の動画だけ一時停止)
-/// ・大きな画面はコントローラーで指して操作(トリガー=クリック、スティック=スクロール、グリップ=つかんで移動/スティックで大きさ)
+/// ・大きな画面はコントローラーで指して操作(トリガー=クリック、スティック=スクロール、グリップ=つかんで移動、両手でつかむと大きさ)
+/// ・文字の欄を押すと自前のキーボードを出す(SteamVR のキーボードは打鍵音が大きいため使わない)
 /// ・SteamVR が終了したら片付け、また起動されたら出し直す
 /// </summary>
 internal sealed class VrManager : IDisposable
@@ -33,6 +34,7 @@ internal sealed class VrManager : IDisposable
     private bool _gotConfig;
     private VrOverlay? _overlay;
     private RawOverlay? _chip, _cursor;
+    private VrKeyboard? _kb;
     private VrInput? _input;
     private WindowCapture? _cap;
     private Thread? _loop;
@@ -117,8 +119,7 @@ internal sealed class VrManager : IDisposable
                     lock (_gate)
                     {
                         if (_overlay == null || !_screenOpen) break;
-                        _kbForSearch = false;
-                        _overlay.ShowKeyboard(r.GetProperty("text").GetString() ?? "", r.GetProperty("desc").GetString() ?? "");
+                        _kb?.Open(r.GetProperty("text").GetString() ?? "", r.GetProperty("desc").GetString() ?? "", KbForPage);
                     }
                     break;
                 case "search":
@@ -207,6 +208,7 @@ internal sealed class VrManager : IDisposable
                     _chip = new RawOverlay($"io.github.syncoverlay.{_key}.chip", "Sync Overlay (wrist)", ChipWidth, 10);
                     _cursor = new RawOverlay($"io.github.syncoverlay.{_key}.cursor", "Sync Overlay (pointer)", 0.02f, 20);
                     using (var bmp = VrArt.Cursor()) _cursor.SetImage(bmp);
+                    _kb = new VrKeyboard(new RawOverlay($"io.github.syncoverlay.{_key}.keyboard", "Sync Overlay (keyboard)", VrKeyboard.WidthMeters, 15));
                     _input = VrInput.TryCreate();
                 }
             }
@@ -255,6 +257,7 @@ internal sealed class VrManager : IDisposable
             _overlay?.Dispose(); _overlay = null;
             _chip?.Dispose(); _chip = null;
             _cursor?.Dispose(); _cursor = null;
+            _kb?.Dispose(); _kb = null;
             _input = null;
             _screenOpen = false;
             if (had)
@@ -279,6 +282,7 @@ internal sealed class VrManager : IDisposable
     {
         if (_overlay == null || _screenOpen == open) return;
         _screenOpen = open;
+        if (!open) CloseKeyboard();
         if (open && _overlay.NeedsReplace(4f)) _overlay.PlaceInFront(_cfg);
         _overlay.SetVisible(open && !_windowHidden);
         DrawChip();
@@ -299,7 +303,8 @@ internal sealed class VrManager : IDisposable
         public bool Right;
         public HandState S;
         public bool PrevClick, PrevGrab;
-        public int Target;           // 0=なし 1=画面 2=チップ
+        public int Target;           // 0=なし 1=画面 2=チップ 3=キーボード
+        public Vector2 KbUv;         // キーボード上の位置(0〜1)
         public Vector2 Px;           // 画面上の位置(クライアント座標のピクセル)
         public bool Pressing;        // 画面上でトリガーを押している
         public Vector2 PressPx;
@@ -332,24 +337,6 @@ internal sealed class VrManager : IDisposable
                     if (_overlay == null || _chip == null || _cursor == null) continue;
                     var ev = _overlay.PumpEvents();
                     if (ev.Quit) { _quit = true; UI(Tick); return; }
-                    if (ev.KeyboardDone != null)
-                    {
-                        var text = ev.KeyboardDone;
-                        var t = JsonSerializer.Serialize(text);
-                        if (_kbForSearch)
-                        {
-                            // 検索結果の欄に入力した → その言葉で検索し直し、部屋の検索欄にも同じ言葉を入れる
-                            UI(() =>
-                            {
-                                if (text.Trim().Length > 0) _search.Search(text.Trim());
-                                _ = Run($"window.app?.vrSearchText?.({t})");
-                            });
-                        }
-                        else UI(() => _ = Run($"window.app?.vrKeyboard?.({t})"));
-                        _kbForSearch = false;
-                    }
-                    else if (ev.KeyboardClosed) { _kbForSearch = false; UI(() => _ = Run("window.app?.vrKeyboardClosed?.()")); }
-
                     // 手首のチップ: 左コントローラーにくっつける
                     var left = OpenVR.System.GetTrackedDeviceIndexForControllerRole(ETrackedControllerRole.LeftHand);
                     if (left != chipDevice)
@@ -385,6 +372,11 @@ internal sealed class VrManager : IDisposable
                             best = d; h.Target = 1; point = p;
                             h.Px = new Vector2(u * _crop.Width, v * _crop.Height);
                         }
+                        if (_kb is { IsOpen: true } kb && VrMath.Hit(kb.Transform, kb.Width, kb.Aspect, h.S.Origin, h.S.Dir, out var ku, out var kv, out var d3, out var p3) && d3 < best)
+                        {
+                            best = d3; h.Target = 3; point = p3;
+                            h.KbUv = new Vector2(ku, kv);
+                        }
                         if (h.Right && chipOk && VrMath.Hit(chipWorld, _chip.Width, _chip.Aspect, h.S.Origin, h.S.Dir, out _, out _, out var d2, out var p2) && d2 < best)
                         {
                             best = d2; h.Target = 2; point = p2;
@@ -397,7 +389,7 @@ internal sealed class VrManager : IDisposable
 
                         if (h.Target != 0 && (cursorAt == null || h == active))
                         {
-                            var basis = h.Target == 1 ? _overlay.Transform : chipWorld;
+                            var basis = h.Target switch { 1 => _overlay.Transform, 3 => _kb!.Transform, _ => chipWorld };
                             var n = VrMath.AxisZ(basis);
                             var side = Vector3.Dot(h.S.Dir, n) > 0 ? -1f : 1f; // 見ている側へ少し浮かせる
                             cursorAt = VrMath.WithPos(basis, point + n * side * 0.004f);
@@ -426,6 +418,13 @@ internal sealed class VrManager : IDisposable
                         two.on = false;
                         foreach (var h in hands)
                             if (h.Grabbing) h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay.Transform);
+                    }
+
+                    // キーボード: 指しているキーを明るくする(両手で指していたら最後に操作した手)
+                    if (_kb is { IsOpen: true })
+                    {
+                        var kh = active is { Target: 3 } ? active : hands.FirstOrDefault(x => x.Target == 3);
+                        _kb.Hover(kh?.KbUv);
                     }
 
                     if (cursorAt is { } cm)
@@ -473,6 +472,20 @@ internal sealed class VrManager : IDisposable
             }
         }
 
+        // キーボード: 指してトリガーで押す(音は出さず、コントローラーを震わせる)
+        if (h.Target == 3)
+        {
+            if (clickDown && _kb != null)
+            {
+                active = h;
+                _input?.Buzz(h.Right, 0.015f, 0.35f);
+                var res = _kb.Press(h.KbUv);
+                if (res == VrKeyboard.Result.Done) DeliverKeyboard(_kb.Text, _kb.Tag ?? KbForPage);
+                else if (res == VrKeyboard.Result.Closed) UI(() => _ = Run("window.app?.vrKeyboardClosed?.()"));
+            }
+            return;
+        }
+
         // チップ: 指してトリガーで開く/閉じる
         if (h.Target == 2)
         {
@@ -513,9 +526,33 @@ internal sealed class VrManager : IDisposable
     // ---- ページへのマウス操作(DevTools Protocol。ウィンドウが前面になくても届く) ----
 
     private CoreWebView2? _pressCore, _lastClickCore;
-    private bool _kbForSearch; // 今出しているキーボードが検索結果(YouTube のサイト)の欄のためのものか
+    private static readonly object KbForPage = new(), KbForSearch = new(); // キーボードが何の欄のためか
 
-    /// <summary>VRのポインターで押した直後: 文字の欄を押していたら SteamVR のキーボードを出す。</summary>
+    /// <summary>キーボードで確定した文字を届ける(_gate の中で呼ぶ)</summary>
+    private void DeliverKeyboard(string text, object tag)
+    {
+        var t = JsonSerializer.Serialize(text);
+        if (tag == KbForSearch)
+        {
+            // 検索結果(YouTube のサイト)の欄に入力した → その言葉で検索し直し、部屋の検索欄にも同じ言葉を入れる
+            UI(() =>
+            {
+                if (text.Trim().Length > 0) _search.Search(text.Trim());
+                _ = Run($"window.app?.vrSearchText?.({t})");
+            });
+        }
+        else UI(() => _ = Run($"window.app?.vrKeyboard?.({t})"));
+    }
+
+    /// <summary>キーボードを閉じる(_gate の中で呼ぶ)</summary>
+    private void CloseKeyboard()
+    {
+        if (_kb is not { IsOpen: true }) return;
+        _kb.Close();
+        UI(() => _ = Run("window.app?.vrKeyboardClosed?.()"));
+    }
+
+    /// <summary>VRのポインターで押した直後: 文字の欄を押していたら自前のキーボードを出す。</summary>
     private async void AfterClick()
     {
         try
@@ -530,8 +567,7 @@ internal sealed class VrManager : IDisposable
             lock (_gate)
             {
                 if (_overlay == null || !_screenOpen) return;
-                _kbForSearch = true;
-                _overlay.ShowKeyboard(text, "YouTube で検索");
+                _kb?.Open(text, "YouTube で検索", KbForSearch);
             }
         }
         catch (Exception e) { Program.Log("after click error: " + e.Message); }

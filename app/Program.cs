@@ -62,6 +62,7 @@ internal sealed class Options
                 case "--screenshot": Screenshot = args[++i]; break;
                 case "--vrshot": VrShot = args[++i]; break;
                 case "--chipshot": ChipShot = args[++i]; break;
+                case "--kbtest": VrKeyboard.SelfTest(args[++i]); Environment.Exit(0); break;
                 case "--page": Page = args[++i]; break;
                 case "--web": Web = args[++i]; break;
                 case "--clickat": ClickAt = args[++i]; break;

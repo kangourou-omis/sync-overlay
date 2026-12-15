@@ -148,13 +148,6 @@ internal sealed class VrOverlay : IDisposable
         if (e != EVROverlayError.None) Program.Log("SetOverlayTexture error: " + e);
     }
 
-    public void ShowKeyboard(string text, string desc)
-    {
-        var e = OpenVR.Overlay.ShowKeyboardForOverlay(_handle, (int)EGamepadTextInputMode.k_EGamepadTextInputModeNormal,
-            (int)EGamepadTextInputLineMode.k_EGamepadTextInputLineModeSingleLine, 0, desc, 512, text, 0);
-        if (e != EVROverlayError.None) Program.Log("ShowKeyboard error: " + e);
-    }
-
     /// <summary>SteamVR からの知らせを処理する。</summary>
     public VrEvents PumpEvents()
     {
