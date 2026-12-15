@@ -17,7 +17,7 @@ internal static class Program
     internal const string AppHost = "io.github.syncoverlay.app";
 
     // 本番の配信元(同期サーバーと画面を配る Cloudflare Worker)。空のうちは開発用(ローカルの wrangler dev)に繋ぐ。
-    internal const string ProdBase = "";
+    internal const string ProdBase = "https://sync-overlay-server.syncoverlay.workers.dev";
 
     internal static string LogPath = Path.Combine(AppContext.BaseDirectory, "app.log");
     private static readonly object LogLock = new();
