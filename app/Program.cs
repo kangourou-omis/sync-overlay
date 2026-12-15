@@ -25,7 +25,10 @@ internal static class Program
         catch { /* ログ失敗は無視 */ }
     }
 
+    internal static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew(); // 起動からの時間(起動の遅さを調べる用)
+
     [STAThread]
+
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
@@ -109,8 +112,16 @@ internal sealed class MainForm : Form
             {
                 EnableTrackingPrevention = !_opt.NoTrackingPrevention,
             });
+        Log($"T env {Program.Clock.ElapsedMilliseconds}ms");
         await _web.EnsureCoreWebView2Async(env);
+        Log($"T core {Program.Clock.ElapsedMilliseconds}ms");
         var core = _web.CoreWebView2;
+        core.DOMContentLoaded += (_, _) => Log($"T dom {Program.Clock.ElapsedMilliseconds}ms");
+        core.NavigationCompleted += (_, _) =>
+        {
+            Log($"T loaded {Program.Clock.ElapsedMilliseconds}ms");
+            _vr?.OnPageLoaded();
+        };
         core.Settings.AreDevToolsEnabled = true;
         // 調査用: 広告に関係する通信を記録する(アドレスの場所だけ。中身や個人に関わる値は残さない)
         if (_opt.AdLog)
@@ -169,6 +180,7 @@ internal sealed class MainForm : Form
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { }
         };
         var page = _opt.Page == "index.html" && _opt.Web != null ? "" : _opt.Page;
+        Log($"T navigate {Program.Clock.ElapsedMilliseconds}ms");
         core.Navigate($"{webBase}/{page}?{q}");
 
         if (_opt.ClickAt is { } ca)

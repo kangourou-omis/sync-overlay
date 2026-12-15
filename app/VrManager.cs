@@ -32,6 +32,8 @@ internal sealed class VrManager : IDisposable
 
     private VrConfig _cfg = new() { Enabled = false }; // ページから設定が届くまでは出さない
     private bool _gotConfig;
+    private readonly DateTime _created = DateTime.Now;
+    private bool _pageReady; // ページを読み終わるまでVRの準備を始めない(起動直後の表示を遅らせないため)
     private VrOverlay? _overlay;
     private RawOverlay? _chip, _cursor;
     private VrKeyboard? _kb;
@@ -136,6 +138,14 @@ internal sealed class VrManager : IDisposable
         catch (Exception e) { Program.Log("VR message error: " + e.Message); }
     }
 
+    /// <summary>ページを読み終わった(ここからVRの準備を始める)</summary>
+    public void OnPageLoaded()
+    {
+        if (_pageReady) return;
+        _pageReady = true;
+        Tick();
+    }
+
     public void SetWindowHidden(bool hidden)
     {
         _windowHidden = hidden;
@@ -154,7 +164,8 @@ internal sealed class VrManager : IDisposable
 
     private void TickCore()
     {
-        if (!_gotConfig) return;
+        if (!_pageReady && DateTime.Now - _created > TimeSpan.FromSeconds(5)) _pageReady = true; // 読み込みが終わらなくても5秒で始める
+        if (!_gotConfig || !_pageReady) return;
         var running = IsSteamVrRunning();
 
         if (_overlay == null)
