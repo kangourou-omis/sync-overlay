@@ -23,6 +23,17 @@ export interface Env {
   ROOMS: DurableObjectNamespace;
   USERS: DurableObjectNamespace;
 }
+// つなげてよいページ(ブラウザは Origin を必ず付ける)。他のサイトから同期サーバーを使われて無料枠を食われないように。
+// ・自分自身(本番: この Worker が配るアプリの画面)
+// ・アプリ内の仮想ドメイン(開発・本番に繋がらないときの予備)
+// ・ローカル開発(wrangler dev)
+// Origin が無い接続(ブラウザ以外: テスト用スクリプトなど)はそのまま通す。
+const APP_ORIGINS = new Set(["https://io.github.syncoverlay.app", "http://127.0.0.1:8787", "http://localhost:8787"]);
+function originAllowed(req: Request, url: URL): boolean {
+  const o = req.headers.get("Origin");
+  return !o || o === url.origin || APP_ORIGINS.has(o);
+}
+
 const FRIEND_CODE = /^[A-Z0-9]{8}$/;
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 const ICON_MAX = 16 * 1024;
@@ -44,6 +55,8 @@ const TITLE_MAX = 200;
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if ((url.pathname.startsWith("/users/") || url.pathname.startsWith("/rooms/")) && !originAllowed(req, url))
+      return new Response("forbidden origin", { status: 403 });
     const u = url.pathname.match(/^\/users\/([^/]+)\/ws$/);
     if (u) {
       const fc = u[1].toUpperCase();

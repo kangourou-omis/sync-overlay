@@ -16,6 +16,9 @@ internal static class Program
     // 仮のアプリ識別子(YouTube の Referer にも使われる)。正式名が決まったら置き換える。
     internal const string AppHost = "io.github.syncoverlay.app";
 
+    // 本番の配信元(同期サーバーと画面を配る Cloudflare Worker)。空のうちは開発用(ローカルの wrangler dev)に繋ぐ。
+    internal const string ProdBase = "";
+
     internal static string LogPath = Path.Combine(AppContext.BaseDirectory, "app.log");
     private static readonly object LogLock = new();
 
@@ -28,7 +31,6 @@ internal static class Program
     internal static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew(); // 起動からの時間(起動の遅さを調べる用)
 
     [STAThread]
-
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
@@ -38,28 +40,32 @@ internal static class Program
 
 internal sealed class Options
 {
-    public string Server { get; } = "ws://127.0.0.1:8787";
+    // 同期サーバー。未指定なら、本番(ProdBase)か、--dev 1 なら開発用のローカルサーバー
+    public string Server { get; }
     public string Profile { get; } = "default";
     public string Query { get; } = "";
     public string? Screenshot { get; } // 確認用: 起動15秒後に画面をPNGで保存する
     public string? VrShot { get; }
     public string? ChipShot { get; }
     public string Page { get; } = "index.html"; // 調査用: 別のページを開く
-    // 画面の配信元。公開版では実在するドメイン(同期サーバーと同じ Worker)を既定にする予定。
+    // 画面の配信元。未指定なら本番(ProdBase)。--dev 1 ならアプリ内の仮想ドメイン(null)
     // 例: --web http://127.0.0.1:8787(ローカル開発サーバーから配信)
     public string? Web { get; }
+    public bool Dev { get; }          // 開発用: ローカルの同期サーバーと、アプリ内の画面を使う
     public string? ClickAt { get; }   // 調査用: "x,y,待ちミリ秒"
     public bool NoVr { get; }        // VR表示を使わない(1台で2つ起動して試すとき、片方だけVRに出す)
     public bool AdLog { get; }                 // 調査用: 広告に関係する通信を記録する
-    public bool NoTrackingPrevention { get; }  // 調査用: WebView2 の追跡防止を切る   // 確認用: 手首のチップの絵をPNGで保存する     // 確認用: VRへ送る範囲(切り抜き後)を起動12秒後にPNGで保存する
+    public bool NoTrackingPrevention { get; }  // 調査用: WebView2 の追跡防止を切る
 
     public Options(string[] args)
     {
+        string? server = null;
         for (var i = 0; i < args.Length - 1; i++)
         {
             switch (args[i])
             {
-                case "--server": Server = args[++i]; break;
+                case "--server": server = args[++i]; break;
+                case "--dev": Dev = args[++i] == "1"; break;
                 case "--profile": Profile = args[++i]; break;
                 case "--query": Query = args[++i]; break;
                 case "--screenshot": Screenshot = args[++i]; break;
@@ -74,6 +80,9 @@ internal sealed class Options
                 case "--tracking": NoTrackingPrevention = args[++i] == "off"; break;
             }
         }
+        if (Program.ProdBase.Length == 0) Dev = true; // 本番がまだ無い
+        if (!Dev) Web ??= Program.ProdBase;
+        Server = server ?? (Dev ? "ws://127.0.0.1:8787" : "wss://" + new Uri(Program.ProdBase).Authority);
     }
 }
 
@@ -120,9 +129,14 @@ internal sealed class MainForm : Form
         Log($"T core {Program.Clock.ElapsedMilliseconds}ms");
         var core = _web.CoreWebView2;
         core.DOMContentLoaded += (_, _) => Log($"T dom {Program.Clock.ElapsedMilliseconds}ms");
-        core.NavigationCompleted += (_, _) =>
+        core.NavigationCompleted += (_, e) =>
         {
-            Log($"T loaded {Program.Clock.ElapsedMilliseconds}ms");
+            Log($"T loaded {Program.Clock.ElapsedMilliseconds}ms ok={e.IsSuccess} {e.WebErrorStatus}");
+            if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled && _startUrl != null)
+            {
+                ShowOffline();
+                return;
+            }
             _vr?.OnPageLoaded();
         };
         core.Settings.AreDevToolsEnabled = true;
@@ -171,6 +185,7 @@ internal sealed class MainForm : Form
         core.NavigationStarting += (_, e) =>
         {
             if (e.Uri.StartsWith(webOrigin + "/", StringComparison.OrdinalIgnoreCase)) return;
+            if (e.Uri.StartsWith("data:")) return; // つながらないときのお知らせ画面
             e.Cancel = true;
             if (e.Uri.StartsWith("https://") || e.Uri.StartsWith("http://"))
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { }
@@ -184,7 +199,8 @@ internal sealed class MainForm : Form
         };
         var page = _opt.Page == "index.html" && _opt.Web != null ? "" : _opt.Page;
         Log($"T navigate {Program.Clock.ElapsedMilliseconds}ms");
-        core.Navigate($"{webBase}/{page}?{q}");
+        _startUrl = $"{webBase}/{page}?{q}";
+        core.Navigate(_startUrl);
 
         if (_opt.ClickAt is { } ca)
         {
@@ -208,6 +224,24 @@ internal sealed class MainForm : Form
             await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
             Log("screenshot saved " + shot);
         }
+    }
+
+    private string? _startUrl;
+    private bool _retrying;
+
+    /// <summary>画面を読み込めなかった(ネットにつながっていない等): お知らせを出し、10秒ごとに読み込み直す</summary>
+    private async void ShowOffline()
+    {
+        if (_retrying) return;
+        _retrying = true;
+        const string html = "<!DOCTYPE html><meta charset='utf-8'><body style='margin:0;height:100vh;display:grid;place-items:center;" +
+            "background:#141733;color:#EEF0FF;font-family:\"Yu Gothic UI\",sans-serif;text-align:center'>" +
+            "<div><div style='font-size:22px;font-weight:bold'>サーバーにつながりません</div>" +
+            "<div style='margin-top:10px;color:#A9AED6'>インターネットの接続を確かめてください。10秒ごとに自動でつなぎ直します。</div></div>";
+        _web.CoreWebView2.Navigate("data:text/html;charset=utf-8," + Uri.EscapeDataString(html));
+        await Task.Delay(10000);
+        _retrying = false;
+        _web.CoreWebView2.Navigate(_startUrl!);
     }
 
     private static void Log(string line) => Program.Log(line);
