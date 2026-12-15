@@ -13,6 +13,14 @@
     <NoWarn>$(NoWarn);CS0649;CS8618;CS8625;CS8600;CS8601;CS8603;CS8604;CS0169</NoWarn>
   </PropertyGroup>
 
+  <!-- 配布版: あらかじめ機械語にしておき、初回起動(PCを起動して最初の1回)を速くする -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.*" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.*" />
