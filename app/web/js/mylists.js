@@ -34,11 +34,21 @@ SO.mylists = (() => {
       if (data.lists.length === 0) data.lists.push({ id: newId(), name: "お気に入り", items: [] });
       data.selected = data.lists[0].id; save();
     },
+    // 同じリストにすでに入っている動画は入れない(入れた数を返す)
     addItems(id, videoIds) {
       const l = find(id); if (!l) return 0;
-      for (const v of videoIds) l.items.push({ id: newId(), videoId: v });
-      save(); return videoIds.length;
+      const have = new Set(l.items.map((x) => x.videoId));
+      let n = 0;
+      for (const v of videoIds) {
+        if (have.has(v)) continue;
+        have.add(v);
+        l.items.push({ id: newId(), videoId: v });
+        n++;
+      }
+      if (n) save();
+      return n;
     },
+    has(id, videoId) { return !!find(id)?.items.some((x) => x.videoId === videoId); },
     removeItem(id, itemId) {
       const l = find(id); if (!l) return null;
       const idx = l.items.findIndex((x) => x.id === itemId);

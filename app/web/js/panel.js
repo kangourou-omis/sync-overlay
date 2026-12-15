@@ -325,14 +325,15 @@
   function saveToMylist(videoIds) {
     const l = mylists.selected();
     if (!l) return;
-    mylists.addItems(l.id, videoIds);
-    ui.toast(`マイリスト「${l.name}」に保存しました`, null, 2500);
+    if (mylists.addItems(l.id, videoIds)) ui.toast(`マイリスト「${l.name}」に保存しました`, null, 2500);
+    else ui.toast(`マイリスト「${l.name}」に登録済みです`, null, 2500);
   }
   async function addToMylistFromInput(input) {
     const v = SO.parseYouTube(input.value);
     if (!v) { ui.toast("YouTube の動画 URL を貼り付けてください"); return; }
     input.value = "";
-    mylists.addItems(mylists.selected().id, [v.videoId]);
+    const l = mylists.selected();
+    if (!mylists.addItems(l.id, [v.videoId])) { ui.toast(`マイリスト「${l.name}」に登録済みです`, null, 2500); return; }
     meta.title(v.videoId);
   }
   async function sendList(where) {
