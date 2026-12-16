@@ -296,7 +296,16 @@ internal sealed class VrKeyboard : IDisposable
         var box = new RectangleF(Pad + Gap / 2, 22, W - Pad * 2 - Gap, 74);
         using (var p = Round(box, 18)) { using var b = new SolidBrush(Deep); g.FillPath(b, p); }
         using var fText = new Font("Yu Gothic UI", 36, FontStyle.Regular, GraphicsUnit.Pixel);
-        var inner = RectangleF.Inflate(box, -22, 0);
+        // 入力欄の右端に今の入力方法
+        using (var fTag = new Font("Yu Gothic UI", 24, FontStyle.Bold, GraphicsUnit.Pixel))
+        {
+            var tag = new RectangleF(box.Right - 96, box.Y + 16, 80, box.Height - 32);
+            using (var p = Round(tag, 12)) { using var b = new SolidBrush(Color.FromArgb(50, Lilac)); g.FillPath(b, p); }
+            using var tb = new SolidBrush(Lilac);
+            using var c = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(Kana ? "かな" : "ABC", fTag, tb, tag, c);
+        }
+        var inner = RectangleF.Inflate(new RectangleF(box.X, box.Y, box.Width - 100, box.Height), -22, 0);
         using var left = new StringFormat(StringFormatFlags.NoWrap) { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.None };
         var text = _text.ToString();
         if (text.Length == 0 && _romaji.Length == 0)
@@ -334,18 +343,33 @@ internal sealed class VrKeyboard : IDisposable
         {
             var k = _keys[i];
             var special = k.Code is "bs" or "enter" or "mode" or "clear" or "close" or " ";
-            Color bg = k.Code == "enter" ? Mint : k.Code == "mode" ? Lilac : KeyBg;
-            Color fg = k.Code is "enter" or "mode" ? Deep : k.Code == "close" ? Pink : Ink;
-            if (i == _flash) bg = Color.FromArgb(0xFF, 0xD2, 0x7A);
-            else if (i == _hover) bg = k.Code is "enter" or "mode" ? Color.White : Color.FromArgb(0x4A, 0x50, 0x88);
+            Color bg = k.Code == "enter" ? Mint : KeyBg;
+            Color fg = k.Code == "enter" ? Deep : k.Code == "close" ? Pink : Ink;
+            if (i == _flash && k.Code != "mode") bg = Color.FromArgb(0xFF, 0xD2, 0x7A);
+            else if (i == _hover) bg = k.Code == "enter" ? Color.White : Color.FromArgb(0x4A, 0x50, 0x88);
             if (i == _flash) fg = Deep;
             using (var p = Round(k.R, 14)) { using var b = new SolidBrush(bg); g.FillPath(b, p); }
-            var label = k.Code == "mode" ? (Kana ? "かな → ABC" : "ABC → かな")
-                : Kana && k.KanaLabel != null ? k.KanaLabel : k.Label;
+            if (k.Code == "mode") { DrawModeKey(g, k.R, fSmall); continue; }
+            var label = Kana && k.KanaLabel != null ? k.KanaLabel : k.Label;
             using var tb = new SolidBrush(fg);
             g.DrawString(label, special ? fSmall : fKey, tb, k.R, center);
         }
         return bmp;
+    }
+
+    /// <summary>かな/ABC の切り替えキー: 両方を並べ、今の入力方法の方だけ色付きにする</summary>
+    private void DrawModeKey(Graphics g, RectangleF r, Font f)
+    {
+        using var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        var half = (r.Width - 18) / 2;
+        var left = new RectangleF(r.X + 6, r.Y + 8, half, r.Height - 16);
+        var right = new RectangleF(left.Right + 6, left.Y, half, left.Height);
+        foreach (var (rr, label, on) in new[] { (left, "かな", Kana), (right, "ABC", !Kana) })
+        {
+            if (on) { using var p = Round(rr, 11); using var b = new SolidBrush(Lilac); g.FillPath(b, p); }
+            using var tb = new SolidBrush(on ? Deep : Muted);
+            g.DrawString(label, f, tb, rr, center);
+        }
     }
 
     private static float MeasureTight(Graphics g, string s, Font f)

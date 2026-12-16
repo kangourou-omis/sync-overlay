@@ -12,7 +12,7 @@ namespace SyncOverlay;
 /// <summary>
 /// VR表示のまとめ役。
 /// ・SteamVR が「すでに」動いている時だけオーバーレイを出す(こちらから SteamVR を起動しない)
-/// ・左手首に小さなチップ。指してトリガーで大きな画面を開く/閉じる(閉じている間は自分の動画だけ一時停止)
+/// ・左手首に小さなチップ(手首を顔の方へ向けたときだけ出る)。指してトリガーで大きな画面を開く/閉じる(閉じている間は自分の動画だけ一時停止)
 /// ・大きな画面はコントローラーで指して操作(トリガー=クリック、スティック=スクロール、グリップ=つかんで移動、両手でつかむと大きさ)
 /// ・文字の欄を押すと自前のキーボードを出す(SteamVR のキーボードは打鍵音が大きいため使わない。グリップでつかんで動かせる)
 /// ・SteamVR が終了したら片付け、また起動されたら出し直す
@@ -188,7 +188,7 @@ internal sealed class VrManager : IDisposable
         }
         UpdateCrop();
         if (_windowHidden) Status("hidden", "ウィンドウが最小化されているため、VRには表示していません");
-        else if (!_screenOpen) Status("mini", "VRでは小さくしています（左手首の「開く」を指してトリガーで表示）");
+        else if (!_screenOpen) Status("mini", "VRでは小さくしています（左手首を顔の方へ向けて「開く」を指し、トリガーで表示）");
         else Status("on", "VRに表示しています");
     }
 
@@ -336,6 +336,8 @@ internal sealed class VrManager : IDisposable
         var hands = new[] { new Hand { Right = false }, new Hand { Right = true } };
         var poses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
         uint chipDevice = uint.MaxValue;
+        float chipAlpha = 0;
+        var chipLooking = false;
         var sw = Stopwatch.StartNew();
         var last = sw.Elapsed.TotalSeconds;
         Hand? active = null; // 最後に操作した手(両手で指しているときはこちらを優先)
@@ -360,8 +362,8 @@ internal sealed class VrManager : IDisposable
                     if (left != chipDevice)
                     {
                         chipDevice = left;
-                        if (left < OpenVR.k_unMaxTrackedDeviceCount) { _chip.SetDeviceRelative(left, ChipRel); _chip.Show(true); }
-                        else _chip.Show(false);
+                        if (left < OpenVR.k_unMaxTrackedDeviceCount) _chip.SetDeviceRelative(left, ChipRel);
+                        else { _chip.Show(false); chipAlpha = 0; }
                     }
                     if (_input == null) continue;
                     _input.Update(ref hands[0].S, ref hands[1].S);
@@ -373,6 +375,32 @@ internal sealed class VrManager : IDisposable
                         OpenVR.System.GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin.TrackingUniverseStanding, 0, poses);
                         if (poses[left].bPoseIsValid) { chipWorld = VrMath.Mul(poses[left].mDeviceToAbsoluteTracking, ChipRel); chipOk = true; }
                     }
+
+                    // チップは「手首を見ている」ときだけ出す(腕時計を見るように手首を返したとき)。
+                    // 写真を撮るときなど普段の姿勢では消えているので、誤って押さない。出入りで行ったり来たりしないよう、消す方の条件は少し緩める
+                    var looking = false;
+                    if (chipOk && poses[0].bPoseIsValid)
+                    {
+                        var head = poses[0].mDeviceToAbsoluteTracking;
+                        var hp = VrMath.Pos(head);
+                        var cp = VrMath.Pos(chipWorld);
+                        var toHead = Vector3.Normalize(hp - cp);
+                        var facing = Vector3.Dot(toHead, VrMath.AxisZ(chipWorld));  // チップの面が顔を向いている
+                        var inView = Vector3.Dot(-VrMath.AxisZ(head), -toHead);      // チップが視界の真ん中寄りにある
+                        var near = Vector3.Distance(hp, cp) < 0.8f;
+                        looking = near && (chipLooking ? facing > 0.5f && inView > 0.55f : facing > 0.72f && inView > 0.72f);
+                    }
+                    chipLooking = looking;
+                    var target = looking ? 1f : 0f;
+                    if (chipAlpha != target)
+                    {
+                        var was = chipAlpha;
+                        chipAlpha = looking ? Math.Min(1, chipAlpha + dt * 8) : Math.Max(0, chipAlpha - dt * 6);
+                        _chip.SetAlpha(chipAlpha);
+                        if (was == 0 && chipAlpha > 0) _chip.Show(true);
+                        if (chipAlpha == 0) _chip.Show(false);
+                    }
+                    chipOk = chipOk && chipAlpha > 0.85f; // 出きっているときだけ押せる
 
                     // 当たり判定
                     var screenOn = _screenOpen && _overlay.Visible;

@@ -504,7 +504,11 @@ export class Room implements DurableObject {
     this.send(cur, { t: "role", role: "guest" });
   }
 
-  async webSocketClose(ws: WebSocket) { await this.onLeave(ws); }
+  async webSocketClose(ws: WebSocket, code: number) {
+    // 閉じる合図に応える(応えないと、相手側では異常終了 1006 になる)
+    try { ws.close(code === 1005 || code === 1006 ? 1000 : code, "bye"); } catch { /* 閉じ済み */ }
+    await this.onLeave(ws);
+  }
   async webSocketError(ws: WebSocket) { await this.onLeave(ws); }
 
   private async onLeave(ws: WebSocket) {

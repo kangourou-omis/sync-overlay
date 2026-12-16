@@ -300,7 +300,12 @@ window.SO = window.SO || {};
 
   function onPlayerState(e) {
     const s = R.state;
-    if (!s?.videoId) return;
+    // 部屋で何も再生していない(またはロビーにいる)のに、プレイヤーの再生ボタンで前の動画が動き出した → 止める
+    // (自分だけ別の動画が流れて、みんなとずれて見えるのを防ぐ)
+    if (!s?.videoId || !document.body.classList.contains("inRoom")) {
+      if (e.data === PS.PLAYING || e.data === PS.BUFFERING) { log("stray play stopped"); player.stopVideo(); }
+      return;
+    }
     const cur = player.getCurrentTime();
     if (e.data === PS.PLAYING || e.data === PS.CUED) SO.meta.setDuration(s.videoId, player.getDuration());
     if (e.data === PS.ENDED && s.playing) return reportEnded();
@@ -386,6 +391,8 @@ window.SO = window.SO || {};
 
   function enterRoom(code, create = false) {
     if (!SO.profile.get()?.name) { $("lobbyMsg").textContent = "先にプロフィールを作ってください"; return; }
+    // 部屋にいるまま別の部屋へ(招待を受けた等): 先に今の部屋をきちんと抜け、前の動画を残さない
+    if (ws || R.code && document.body.classList.contains("inRoom")) backToLobby("");
     R.icons = {};
     document.body.classList.add("inRoom");
     R.code = code;

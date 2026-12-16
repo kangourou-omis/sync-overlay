@@ -87,6 +87,8 @@ internal sealed class RawOverlay : IDisposable
         finally { bmp.UnlockBits(bits); }
     }
 
+    public void SetAlpha(float a) => OpenVR.Overlay.SetOverlayAlpha(Handle, Math.Clamp(a, 0f, 1f));
+
     public void Show(bool v) { if (v) OpenVR.Overlay.ShowOverlay(Handle); else OpenVR.Overlay.HideOverlay(Handle); }
 
     public void SetAbsolute(HmdMatrix34_t m) =>
