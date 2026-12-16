@@ -187,6 +187,7 @@ internal sealed class VrManager : IDisposable
             return;
         }
         UpdateCrop();
+        SyncCapture();
         if (_windowHidden) Status("hidden", "ウィンドウが最小化されているため、VRには表示していません");
         else if (!_screenOpen) Status("mini", "VRでは小さくしています（左手首を顔の方へ向けて「開く」を指し、トリガーで表示）");
         else Status("on", "VRに表示しています");
@@ -278,6 +279,33 @@ internal sealed class VrManager : IDisposable
                 Program.Log("VR overlay closed");
             }
             if (_shotWait == null) StopCapture();
+        }
+    }
+
+    private DateTime _nextBeat = DateTime.Now.AddMinutes(1);
+    private int _submits;
+
+    /// <summary>
+    /// 大きな画面を開いている間だけウィンドウを取り込む(UIスレッド)。閉じている間は止めて、Windows の画面描画の負担を減らす。
+    /// あわせて1分ごとに取り込みの様子を記録する(PCの画面が固まったときに、いつ何が止まったかを追えるように)。
+    /// </summary>
+    private void SyncCapture()
+    {
+        bool want;
+        lock (_gate) want = _overlay != null && _screenOpen && !_windowHidden;
+        try
+        {
+            if (_cap != null)
+            {
+                if (want && !_cap.Capturing) _cap.Resume();
+                else if (!want && _cap.Capturing && _shotWait == null) _cap.Pause();
+            }
+        }
+        catch (Exception e) { Program.Log("capture switch error: " + e.Message); }
+        if (DateTime.Now >= _nextBeat)
+        {
+            _nextBeat = DateTime.Now.AddMinutes(1);
+            Program.Log($"VR beat capturing={_cap?.Capturing ?? false} frames/min={_cap?.TakeFrameCount() ?? 0} submits/min={Interlocked.Exchange(ref _submits, 0)} open={_screenOpen}");
         }
     }
 
@@ -716,7 +744,7 @@ internal sealed class VrManager : IDisposable
                 _shotWait.TrySetResult(copy);
                 _shotWait = null;
             }
-            if (_overlay != null && _screenOpen && !_windowHidden && _crop.Width > 0) _overlay.Submit(_cap, tex, _crop);
+            if (_overlay != null && _screenOpen && !_windowHidden && _crop.Width > 0) { _overlay.Submit(_cap, tex, _crop); Interlocked.Increment(ref _submits); }
         }
     }
 
@@ -735,6 +763,7 @@ internal sealed class VrManager : IDisposable
                 lock (_gate) { _cap = cap; _cap.FrameArrived += OnFrame; }
             }
             lock (_gate) _shotWait = wait;
+            if (!_cap!.Capturing) _cap.Resume(); // 確認用の撮影は、画面を閉じていても取り込む
             _form.Invalidate(true); // 新しいフレームを出させる
             using var tex = await wait.Task.WaitAsync(TimeSpan.FromSeconds(10));
             lock (_gate) _cap!.SavePng(tex, path);

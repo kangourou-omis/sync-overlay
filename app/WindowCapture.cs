@@ -22,6 +22,13 @@ internal sealed class WindowCapture : IDisposable
     private Direct3D11CaptureFramePool? _pool;
     private GraphicsCaptureSession? _session;
     private Windows.Graphics.SizeInt32 _size;
+    private IntPtr _hwnd;
+    private int _frames;
+
+    /// <summary>取り込み中か(大きな画面を閉じている間は止めて、画面描画の負担を減らす)</summary>
+    public bool Capturing => _session != null;
+    /// <summary>前回呼んでから届いたコマ数(記録用)</summary>
+    public int TakeFrameCount() => Interlocked.Exchange(ref _frames, 0);
 
     private WindowCapture()
     {
@@ -38,23 +45,40 @@ internal sealed class WindowCapture : IDisposable
 
     public static async Task<WindowCapture> StartAsync(IntPtr hwnd)
     {
-        var cap = new WindowCapture();
+        var cap = new WindowCapture { _hwnd = hwnd };
 
         // Windows 11: 黄色い枠を消す許可を求める(拒否されても続行)
         try { await GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless); }
         catch (Exception e) { Program.Log("borderless request failed: " + e.Message); }
 
-        var item = CreateItemForWindow(hwnd);
-
-        cap._size = item.Size;
-        cap._pool = Direct3D11CaptureFramePool.CreateFreeThreaded(
-            cap._winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
-        cap._pool.FrameArrived += cap.OnFrameArrived;
-        cap._session = cap._pool.CreateCaptureSession(item);
-        cap._session.IsCursorCaptureEnabled = false;
-        try { cap._session.IsBorderRequired = false; } catch { /* 古いWindowsでは未対応 */ }
-        cap._session.StartCapture();
+        cap.Resume();
         return cap;
+    }
+
+    /// <summary>取り込みを始める(止めていたら再開)。GPU の部品(Device)はそのまま使い続ける。</summary>
+    public void Resume()
+    {
+        if (_session != null) return;
+        var item = CreateItemForWindow(_hwnd);
+        _size = item.Size;
+        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(
+            _winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
+        _pool.FrameArrived += OnFrameArrived;
+        _session = _pool.CreateCaptureSession(item);
+        _session.IsCursorCaptureEnabled = false;
+        try { _session.IsBorderRequired = false; } catch { /* 古いWindowsでは未対応 */ }
+        _session.StartCapture();
+        Program.Log("capture started");
+    }
+
+    /// <summary>取り込みを止める(GPU の部品は残す。手首のチップやキーボードの絵に使っているため)</summary>
+    public void Pause()
+    {
+        if (_session == null) return;
+        if (_pool != null) _pool.FrameArrived -= OnFrameArrived;
+        _session.Dispose(); _session = null;
+        _pool?.Dispose(); _pool = null;
+        Program.Log("capture paused");
     }
 
     private void OnFrameArrived(Direct3D11CaptureFramePool pool, object _)
@@ -75,6 +99,7 @@ internal sealed class WindowCapture : IDisposable
         }
 
         using var tex = new ID3D11Texture2D(GetTexturePtr(frame.Surface));
+        Interlocked.Increment(ref _frames);
         FrameArrived?.Invoke(tex);
     }
 
@@ -110,8 +135,7 @@ internal sealed class WindowCapture : IDisposable
 
     public void Dispose()
     {
-        _session?.Dispose();
-        _pool?.Dispose();
+        Pause();
         Context.Dispose();
         Device.Dispose();
     }
