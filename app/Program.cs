@@ -71,16 +71,19 @@ internal sealed class Options
                 case "--dev": Dev = args[++i] == "1"; break;
                 case "--profile": Profile = args[++i]; break;
                 case "--query": Query = args[++i]; break;
+                case "--page": Page = args[++i]; break;
+                case "--web": Web = args[++i]; break;
+                case "--novr": NoVr = args[++i] == "1"; break;
+#if DEBUG
+                // 開発・確認用(配布版には入れない): 画面の保存は YouTube の映像を含みうるため
+                case "--clickat": ClickAt = args[++i]; break;
+                case "--adlog": AdLog = args[++i] == "1"; break;
+                case "--tracking": NoTrackingPrevention = args[++i] == "off"; break;
                 case "--screenshot": Screenshot = args[++i]; break;
                 case "--vrshot": VrShot = args[++i]; break;
                 case "--chipshot": ChipShot = args[++i]; break;
                 case "--kbtest": VrKeyboard.SelfTest(args[++i]); Environment.Exit(0); break;
-                case "--page": Page = args[++i]; break;
-                case "--web": Web = args[++i]; break;
-                case "--clickat": ClickAt = args[++i]; break;
-                case "--novr": NoVr = args[++i] == "1"; break;
-                case "--adlog": AdLog = args[++i] == "1"; break;
-                case "--tracking": NoTrackingPrevention = args[++i] == "off"; break;
+#endif
             }
         }
         if (Program.ProdBase.Length == 0) Dev = true; // 本番がまだ無い
