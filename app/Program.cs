@@ -141,6 +141,18 @@ internal sealed class MainForm : Form
         Load += async (_, _) =>
         {
             try { await InitAsync(); }
+            catch (WebView2RuntimeNotFoundException e)
+            {
+                // Windows 10 などで WebView2 ランタイムが入っていない
+                Log("FATAL no WebView2 " + e.Message);
+                var r = MessageBox.Show(
+                    "このアプリに必要な「Microsoft Edge WebView2 ランタイム」が見つかりませんでした。\n\n" +
+                    "「OK」を押すと Microsoft の配布ページを開きます。「エバーグリーン ブートストラップ」を入れてから、もう一度起動してください。",
+                    "Sync Overlay", MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+                if (r == DialogResult.OK)
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://developer.microsoft.com/microsoft-edge/webview2/") { UseShellExecute = true }); } catch { }
+                Close();
+            }
             catch (Exception e) { Log("FATAL " + e); MessageBox.Show(e.Message, "起動エラー"); Close(); }
         };
     }

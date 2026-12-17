@@ -226,7 +226,8 @@ export class Room implements DurableObject {
     if (item) {
       st.videoId = item.videoId; st.title = item.title; st.addedBy = item.by; st.playing = true; st.pos = pos; st.idle = false;
     } else {
-      // 再生リストが空 → 止める(最後の動画は停止状態のまま残す)
+      // 再生リストが空 → 止める(最後の動画は、いま映っている位置で停止状態のまま残す。先頭へ戻さない)
+      if (st.playing) st.pos += Math.max(0, Date.now() - st.at) / 1000;
       st.playing = false; st.idle = true;
     }
     st.at = Date.now(); st.seq++; st.by = byConn;
