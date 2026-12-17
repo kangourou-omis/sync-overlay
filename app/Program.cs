@@ -231,6 +231,8 @@ internal sealed class MainForm : Form
             _ = Task.Delay((int)a[2]).ContinueWith(async _ =>
             {
                 if (search.Core is not { } sc) { Log("searchclick: no search view"); return; }
+                // VRと同じ: 押す前に動画かどうか調べ、動画ならページへは送らない
+                if (await search.VideoAtAsync(sc, a[0], a[1]) is { } vid) { Log("search vr-pick " + vid); search.PickFromVr(vid); return; }
                 foreach (var t in new[] { "mousePressed", "mouseReleased" })
                     await sc.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
                         $"{{\"type\":\"{t}\",\"x\":{a[0]},\"y\":{a[1]},\"button\":\"left\",\"buttons\":1,\"clickCount\":1}}");

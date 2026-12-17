@@ -675,12 +675,26 @@ internal sealed class VrManager : IDisposable
     }
     private Point _pressOffset;
 
+    private Task<string?>? _pressVideo; // 検索結果で押した位置の動画(押す前に調べる)
+
     private void Mouse(string type, Vector2 px, int buttons)
     {
-        UI(() =>
+        UI(async () =>
         {
             var (core, local) = Route(px, type);
             if (core == null) return;
+            if (core == _search.Core && type is "mousePressed" or "mouseReleased")
+            {
+                if (type == "mousePressed") _pressVideo = _search.VideoAtAsync(core, local.X, local.Y);
+                var check = _pressVideo;
+                var id = check == null ? null : await check;
+                if (id != null)
+                {
+                    // 動画を押した: YouTube には押したことを送らず、部屋へ渡す
+                    if (type == "mouseReleased") { _pressVideo = null; _search.PickFromVr(id); }
+                    return;
+                }
+            }
             var payload = JsonSerializer.Serialize(new
             {
                 type,
@@ -722,7 +736,9 @@ internal sealed class VrManager : IDisposable
 
         if (type == "mousePressed") { _pressCore = core; _pressOffset = offset; }
         if (type == "mouseReleased") { _lastClickCore = _pressCore ?? core; _pressCore = null; }
-        return (core, new Vector2((px.X - offset.X) / scale, (px.Y - offset.Y) / scale));
+        // 検索結果は表示倍率を下げているので、その分ページの座標は大きくなる
+        var zoom = core == _search.Core ? (float)_search.Zoom : 1f;
+        return (core, new Vector2((px.X - offset.X) / scale / zoom, (px.Y - offset.Y) / scale / zoom));
     }
 
     private void UI(Action a)

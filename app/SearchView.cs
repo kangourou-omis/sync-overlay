@@ -88,8 +88,10 @@ internal sealed class SearchView
         {
             var id = VideoIdOf(core.Source);
             if (id == null) { if (IsYouTube(core.Source)) _lastList = core.Source; return; }
+            // ここに来るのはパソコンのマウスで押した時など(VRでは押す前に動画かどうか調べて、ここまで来させない)。
+            // 動画ページで再生させない: すぐ検索結果を開き直す(「戻る」だとミニプレイヤーで再生が続く)
             Pick(id);
-            _ = BackToListAsync(core);
+            core.Navigate(_lastList ?? "https://www.youtube.com/");
         };
         core.NavigationStarting += (_, e) =>
         {
@@ -105,22 +107,27 @@ internal sealed class SearchView
         _ready = true;
     }
 
+    /// <summary>表示倍率(VRのポインター位置をページの座標へ直すのに使う)</summary>
+    public double Zoom => _view?.ZoomFactor ?? 1.0;
+
     /// <summary>
-    /// 動画ページに留まらない(2つ目のプレイヤーで再生しない)。
-    /// 「戻る」で検索結果へ戻す(読み込み直さないので、すぐ次の動画を押せる)。戻れなかった時だけ開き直す。
+    /// VRで押す前に: その位置にあるリンクが動画なら動画IDを返す(ページは読むだけで変えない)。
+    /// 動画なら押したことをYouTubeへ送らずに部屋へ渡す → 動画ページを開かない(再生も広告の読み込みも起きない)
     /// </summary>
-    private async Task BackToListAsync(CoreWebView2 core)
+    public async Task<string?> VideoAtAsync(CoreWebView2 core, double x, double y)
     {
-        // YouTube が動画ページへの切り替えを終えてから戻る(早すぎると表示が動画ページのまま固まる。0.08秒では失敗、0.7秒で安定)
-        await Task.Delay(700);
-        if (VideoIdOf(core.Source) == null) return;
-        if (core.CanGoBack) core.GoBack();
-        await Task.Delay(1500);
-        Program.Log("search after back: " + core.Source);
-        if (VideoIdOf(core.Source) == null) return;
-        Program.Log("search back failed, reload list");
-        core.Navigate(_lastList ?? "https://www.youtube.com/");
+        try
+        {
+            var js = "(() => { const e = document.elementFromPoint(" + x.ToString(System.Globalization.CultureInfo.InvariantCulture) + ","
+                + y.ToString(System.Globalization.CultureInfo.InvariantCulture) + "); const a = e && e.closest && e.closest('a[href]'); return a ? a.href : null; })()";
+            var json = await core.ExecuteScriptAsync(js);
+            var href = JsonSerializer.Deserialize<string?>(json);
+            return href == null ? null : VideoIdOf(href);
+        }
+        catch { return null; }
     }
+
+    public void PickFromVr(string id) => Pick(id);
 
     private void Pick(string? id)
     {
