@@ -6,45 +6,20 @@ using Microsoft.Web.WebView2.WinForms;
 namespace SyncOverlay;
 
 /// <summary>
-/// 検索タブ: YouTube のサイト(スマホ向け表示)の検索結果を、右パネルの検索欄の場所に重ねて表示する。
-/// 動画を押すと、その場で再生はせず、動画IDを部屋のページへ渡して「今すぐ/次に/最後に」を選んでもらう。
+/// 検索タブ: YouTube のサイトの検索結果を、そのまま右パネルの検索欄の場所に表示する。
+/// サイトには手を加えない。動画ページへ移ったらURLから動画IDを取り、部屋のページへ渡して
+/// 「今すぐ/次に/最後に」を選んでもらい、検索結果へ戻す。
 /// YouTube 以外へのリンク(広告など)は既定のブラウザで開く。
 /// </summary>
 internal sealed class SearchView
 {
-    private const string MobileUA =
-        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-
-    // 動画へのリンクを押したら、移動せずにアプリへ知らせる。結果一覧の小さな自動再生は消音にする。
-    private const string PageScript = """
-        (() => {
-          const idOf = (href) => {
-            try {
-              const u = new URL(href, location.href);
-              if (u.pathname === '/watch') return u.searchParams.get('v');
-              const m = u.pathname.match(/^\/shorts\/([\w-]{11})/);
-              return m ? m[1] : null;
-            } catch { return null; }
-          };
-          const stop = (e) => {
-            const a = e.target.closest && e.target.closest('a[href]');
-            if (!a) return;
-            const id = idOf(a.getAttribute('href'));
-            if (!id) return;
-            e.preventDefault(); e.stopImmediatePropagation();
-            if (e.type === 'click') window.chrome.webview.postMessage(JSON.stringify({ pick: id }));
-          };
-          for (const t of ['click', 'touchend', 'mouseup']) document.addEventListener(t, stop, true);
-          document.addEventListener('play', (e) => { try { e.target.muted = true; } catch {} }, true);
-        })();
-        """;
-
     private readonly Form _form;
     private readonly CoreWebView2Environment _env;
     private readonly Func<string, Task> _runMainScript;
     private WebView2? _view;
     private bool _ready;
     private Rectangle? _want;
+    private string? _lastList; // 最後に見ていた一覧(検索結果)のURL
 
     public SearchView(Form form, CoreWebView2Environment env, Func<string, Task> runMainScript)
     {
@@ -97,27 +72,18 @@ internal sealed class SearchView
         _form.Controls.Add(_view);
         await _view.EnsureCoreWebView2Async(_env);
         var core = _view.CoreWebView2;
-        core.Settings.UserAgent = MobileUA;
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
-        await core.AddScriptToExecuteOnDocumentCreatedAsync(PageScript);
 
-        core.WebMessageReceived += (_, e) =>
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(e.TryGetWebMessageAsString());
-                if (doc.RootElement.TryGetProperty("pick", out var id)) Pick(id.GetString());
-            }
-            catch { /* 想定外の知らせは無視 */ }
-        };
-        // 念のため: ページ内の移動で動画ページへ行ってしまったら、戻して動画IDだけ渡す
+        // YouTube のサイトには手を加えない(スクリプトを差し込まない・身元を偽らない)。
+        // 動画を押して動画ページへ移ったら、その動画IDを部屋へ渡し、検索結果へ戻す
         core.SourceChanged += (_, _) =>
         {
             var id = VideoIdOf(core.Source);
-            if (id == null) return;
+            if (id == null) { if (IsYouTube(core.Source)) _lastList = core.Source; return; }
             Pick(id);
-            if (core.CanGoBack) core.GoBack();
+            // 動画ページに留まらない(2つ目のプレイヤーで再生しない)。直前の検索結果を開き直す
+            core.Navigate(_lastList ?? "https://www.youtube.com/");
         };
         core.NavigationStarting += (_, e) =>
         {

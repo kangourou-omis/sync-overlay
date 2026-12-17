@@ -56,6 +56,7 @@ internal sealed class Options
     public string? Web { get; }
     public bool Dev { get; }          // 開発用: ローカルの同期サーバーと、アプリ内の画面を使う
     public string? ClickAt { get; }   // 調査用: "x,y,待ちミリ秒"
+    public string? SearchClickAt { get; } // 確認用: 検索画面の中を "x,y,待ちミリ秒" でクリック
     public bool NoVr { get; }        // VR表示を使わない(1台で2つ起動して試すとき、片方だけVRに出す)
     public bool AdLog { get; }                 // 調査用: 広告に関係する通信を記録する
     public bool NoTrackingPrevention { get; }  // 調査用: WebView2 の追跡防止を切る
@@ -77,6 +78,7 @@ internal sealed class Options
 #if DEBUG
                 // 開発・確認用(配布版には入れない): 画面の保存は YouTube の映像を含みうるため
                 case "--clickat": ClickAt = args[++i]; break;
+                case "--searchclick": SearchClickAt = args[++i]; break;
                 case "--adlog": AdLog = args[++i] == "1"; break;
                 case "--tracking": NoTrackingPrevention = args[++i] == "off"; break;
                 case "--screenshot": Screenshot = args[++i]; break;
@@ -220,6 +222,19 @@ internal sealed class MainForm : Form
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
+        if (_opt.SearchClickAt is { } sca)
+        {
+            var a = sca.Split(',').Select(double.Parse).ToArray();
+            _ = Task.Delay((int)a[2]).ContinueWith(async _ =>
+            {
+                if (search.Core is not { } sc) { Log("searchclick: no search view"); return; }
+                foreach (var t in new[] { "mousePressed", "mouseReleased" })
+                    await sc.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",
+                        $"{{\"type\":\"{t}\",\"x\":{a[0]},\"y\":{a[1]},\"button\":\"left\",\"buttons\":1,\"clickCount\":1}}");
+                Log("search clicked " + sca);
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+
         if (_opt.VrShot is { } vshot) _ = _vr.SaveShotAsync(vshot, 12000);
 
         if (_opt.Screenshot is { } shot)
@@ -228,6 +243,11 @@ internal sealed class MainForm : Form
             await using var fs = File.Create(shot);
             await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
             Log("screenshot saved " + shot);
+            if (search.Core is { } sc2)
+            {
+                await using var fs2 = File.Create(Path.ChangeExtension(shot, ".search.png"));
+                await sc2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs2);
+            }
         }
     }
 
