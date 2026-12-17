@@ -36,13 +36,13 @@ page = f"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ライセンス - Sync Overlay（仮）</title>
+<title>ライセンス - Sync Overlay</title>
 <link rel="stylesheet" href="legal.css">
 </head>
 <body>
 <main>
 <h1>ライセンス</h1>
-<p class="meta">Sync Overlay（仮）が使っているソフトウェアと素材の権利表記</p>
+<p class="meta">Sync Overlayが使っているソフトウェアと素材の権利表記</p>
 {body}
 <nav><a href="terms.html">利用規約</a><a href="privacy.html">プライバシーポリシー</a></nav>
 </main>

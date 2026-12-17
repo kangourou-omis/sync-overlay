@@ -1,4 +1,4 @@
-# Sync Overlay（仮）
+# Sync Overlay
 
 VRChat などで雑談しながら、友だちと **YouTube の動画を同じタイミングで** 見るための Windows 用ツールです。
 動画は各自の PC で YouTube 公式の埋め込みプレイヤーで再生し、SteamVR のオーバーレイとして目の前に表示します。
@@ -108,7 +108,7 @@ pwsh tools/package.ps1
 
 <a id="english"></a>
 
-# Sync Overlay (working title) — English
+# Sync Overlay — English
 
 A Windows tool for watching **YouTube videos in sync** with friends while hanging out in VRChat or other VR apps.
 Each person plays the video in the official YouTube embedded player on their own PC, shown in front of them as a SteamVR overlay.

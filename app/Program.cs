@@ -132,7 +132,7 @@ internal sealed class MainForm : Form
     {
         _opt = opt;
         Program.LogPath = Path.Combine(Program.DataRoot, "logs", $"app-{opt.Profile}.log");
-        Text = $"Sync Overlay (仮) - {opt.Profile}";
+        Text = opt.Profile == "default" ? "Sync Overlay" : $"Sync Overlay - {opt.Profile}";
         ClientSize = new Size(1280, 800);
         // 読み込み中も白くせず、アプリの背景色(紺)で待つ
         BackColor = Color.FromArgb(0x14, 0x17, 0x33);
