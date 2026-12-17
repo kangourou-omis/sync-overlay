@@ -94,6 +94,11 @@ pwsh tools/package.ps1
 
 主なオプション：`--dev 1`（ローカルのサーバーと画面を使う）、`--profile 名前`（別のユーザーとして起動。1 台で 2 人分を試すとき）、`--novr 1`（VR を使わない）。
 
+## 問い合わせ
+
+- 不具合の報告・要望：[GitHub Issues](../../issues)
+- そのほかの問い合わせ：X の DM（[@popcorn260126](https://x.com/popcorn260126)）
+
 ## ライセンス
 
 [MIT License](LICENSE)。使用しているソフトウェアとフォントの権利表記は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) にあります。
@@ -172,6 +177,11 @@ pwsh tools/package.ps1                                 # build the release zip i
 ```
 
 Useful options: `--dev 1` (local server and UI), `--profile NAME` (run as a separate user, e.g. two users on one PC), `--novr 1` (no VR).
+
+## Contact
+
+- Bug reports and requests: [GitHub Issues](../../issues)
+- Other inquiries: DM on X ([@popcorn260126](https://x.com/popcorn260126))
 
 ## License
 
