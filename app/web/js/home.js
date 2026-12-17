@@ -56,8 +56,27 @@
           el("button", { class: "small ghost", onclick: onCancel }, "やめる"))));
   }
 
+  // ---- 利用規約・プライバシーポリシーへの同意(内容を変えたら版を上げて、もう一度同意してもらう) ----
+  const TERMS_VERSION = "2026-12-17";
+  const agreed = () => localStorage.getItem("agreedTerms") === TERMS_VERSION;
+  const setAgreed = () => localStorage.setItem("agreedTerms", TERMS_VERSION);
+  const legalLinks = () => [
+    el("a", { href: SO.LEGAL_BASE + "/terms.html", target: "_blank", rel: "noopener" }, "利用規約"), "と",
+    el("a", { href: SO.LEGAL_BASE + "/privacy.html", target: "_blank", rel: "noopener" }, "プライバシーポリシー"),
+  ];
+  // すでにプロフィールがあるのに、まだ(今の版に)同意していない人へ
+  async function askConsent() {
+    while (!agreed()) {
+      await ui.custom([
+        el("h3", {}, "利用規約とプライバシーポリシー"),
+        el("p", { style: "margin:0" }, "このアプリを使うには、", ...legalLinks(), "への同意が必要です。YouTube の動画は YouTube の利用規約に従って再生されます。"),
+        el("div", { class: "btns" }, el("button", { class: "primary", onclick: () => { setAgreed(); ui.close(); } }, "同意する")),
+      ]);
+    }
+  }
+
   // ---- プロフィールの入力欄(はじめての起動と、編集の両方で使う) ----
-  function profileForm(p, onDone, doneLabel) {
+  function profileForm(p, onDone, doneLabel, needConsent = false) {
     const cur = { name: p?.name || "", color: p?.color || SO.COLORS[0], photo: p?.photo || null, photoSrc: p?.photoSrc || null, crop: p?.crop || null };
     const nameIn = el("input", { value: cur.name, maxlength: 24, placeholder: "名前", "aria-label": "名前", autocomplete: "off" });
     const preview = el("span", { class: "pfPreview" });
@@ -91,9 +110,12 @@
       try { openCrop(await SO.loadImage(file.files[0]), null); } catch { msg.textContent = "この画像は読み込めませんでした"; }
       file.value = "";
     });
+    const consent = el("input", { type: "checkbox" });
     const done = el("button", { class: "primary", onclick: () => {
       cur.name = nameIn.value.trim();
       if (!cur.name) { msg.textContent = "名前を入れてください"; return; }
+      if (needConsent && !consent.checked) { msg.textContent = "利用規約とプライバシーポリシーへの同意が必要です"; return; }
+      if (needConsent) setAgreed();
       onDone({ ...cur });
     } }, doneLabel);
     nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter") done.click(); });
@@ -103,6 +125,8 @@
     const form = el("div", { class: "pfForm" }, top, cropBox,
       el("label", { class: "field" }, el("span", {}, "名前（部屋の参加者に表示されます）"), nameIn),
       el("div", { class: "field" }, el("span", {}, "アイコンの色"), swatches),
+      needConsent ? el("label", { class: "opt" }, consent, el("div", {}, ...legalLinks(), "に同意する",
+        el("small", {}, "YouTube の動画は YouTube の利用規約に従って再生されます"))) : null,
       msg, done);
     form.openCrop = openCrop; // 自動テスト用
     return form;
@@ -114,9 +138,10 @@
     $("setup").hidden = !!p;
     $("home").hidden = !p;
     if (!p) {
-      $("setupForm").replaceChildren(profileForm(null, (np) => { SO.profile.set(np); show(); }, "はじめる"));
+      $("setupForm").replaceChildren(profileForm(null, (np) => { SO.profile.set(np); show(); }, "はじめる", true));
       return;
     }
+    if (!agreed()) askConsent();
     renderSide();
     renderTab();
   }
@@ -231,7 +256,27 @@
       el("h4", { class: "secTitle" }, "表示"),
       el("label", { class: "opt" }, photos, el("div", {}, "ほかの人のアイコン写真を表示する", el("small", {}, "オフにすると、色と頭文字だけで表示します"))),
       ...vrSection(s),
+      ...dataSection(),
     ));
+  }
+
+  // データ: 規約・プライバシーポリシーと、サーバーに保存しているデータの削除
+  function dataSection() {
+    const base = SO.LEGAL_BASE;
+    const del = el("button", { class: "danger", onclick: async () => {
+      if (!(await ui.confirm("フレンド機能のデータ（サーバーに保存しているフレンド一覧・名前・アイコン）を削除しますか？ フレンド全員の一覧からも外れ、フレンドコードは新しくなります。元には戻せません。", "削除する", true))) return;
+      SO.friends.deleteMyData();
+    } }, "フレンド機能のデータを削除");
+    return [
+      el("h4", { class: "secTitle" }, "データとプライバシー"),
+      el("div", { class: "vrRow" },
+        el("a", { href: base + "/terms.html", target: "_blank", rel: "noopener" }, "利用規約"),
+        el("a", { href: base + "/privacy.html", target: "_blank", rel: "noopener" }, "プライバシーポリシー"),
+        el("a", { href: base + "/licenses.html", target: "_blank", rel: "noopener" }, "ライセンス")),
+      el("p", { class: "muted note2" }, "マイリスト・見た動画・設定はこのPCの中だけに保存しています。部屋の情報は、部屋に誰もいなくなると消えます。"),
+      el("div", { class: "vrRow" }, del),
+      el("p", { class: "muted note2" }, "フレンド機能のデータは、最後に使ってから1年たつと自動で消えます。"),
+    ];
   }
 
   // VR表示の設定(SteamVR のオーバーレイ)

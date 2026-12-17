@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>プライバシーポリシー - Sync Overlay（仮）</title>
+<link rel="stylesheet" href="legal.css">
+</head>
+<body>
+<main>
+<h1>プライバシーポリシー</h1>
+<p class="meta">Sync Overlay（仮）／ 制定: 2026年12月17日</p>
+
+<p class="lead">
+Sync Overlay（仮）（以下「本アプリ」）は、友だちと YouTube の動画を同じタイミングで見るための非公式ツールです。
+本アプリが扱う情報は、同期視聴とフレンド機能に必要な最小限のものだけです。
+メールアドレス・本名・VRChat や YouTube / Google のアカウント・位置情報は扱いません。広告や利用状況の分析も行いません。
+</p>
+
+<h2>1. 運営者</h2>
+<p>運営者: <span class="todo">（公開前に記入）</span><br>
+お問い合わせ: <span class="todo">（公開前に記入）</span></p>
+
+<h2>2. このPCの中だけに保存する情報</h2>
+<p>次の情報は、お使いのPCの中（本アプリの保存領域）にだけ保存し、運営者のサーバーには送りません。</p>
+<ul>
+  <li>マイリスト、見た動画の記録、設定（音量・VR表示の大きさなど）</li>
+  <li>本アプリの動作記録（不具合の調査用。PCの中に残り、自動では送信しません）</li>
+</ul>
+<p>VR表示のために本アプリの画面を取り込みますが、取り込んだ映像はPCの中で SteamVR に渡すだけで、保存も送信もしません。</p>
+
+<h2>3. サーバーに送る情報と保存期間</h2>
+<p>同期視聴とフレンド機能のため、次の情報を運営者のサーバー（Cloudflare のサービス上で動いています）に送ります。</p>
+<table>
+  <tr><th>機能</th><th>送る情報</th><th>保存期間</th></tr>
+  <tr>
+    <td>部屋（同期視聴）</td>
+    <td>部屋コード、表示名、アイコンの色と写真（96pxに縮小したもの）、アプリごとに作るランダムな識別子、再生状態（動画のID・再生位置・再生中か）、再生リストと直近の履歴（動画のID・タイトル・追加した人の表示名）</td>
+    <td>部屋に誰もいなくなった時点で削除します。</td>
+  </tr>
+  <tr>
+    <td>フレンド</td>
+    <td>フレンドコード、本人確認用の値（ハッシュ化して保存）、表示名、アイコンの色と写真、フレンドの一覧（相手のフレンドコード・表示名・色・写真）、届いた申請・送った申請</td>
+    <td>アプリの「設定 → データとプライバシー」からいつでも削除できます。最後に使ってから1年たつと自動で削除します。</td>
+  </tr>
+  <tr>
+    <td>招待</td>
+    <td>招待した人の表示名とフレンドコード、部屋コード</td>
+    <td>相手のアプリへ届けるだけで、保存しません。</td>
+  </tr>
+</table>
+<p>表示名とアイコンは、同じ部屋にいる人と、フレンドにだけ表示されます。
+オンラインかどうかや、どの部屋にいるかは記録しません。運営者はこれらの情報を、同期視聴とフレンド機能を動かす以外の目的に使いません。また、法令に基づく場合を除き、第三者に提供しません。</p>
+
+<h2>4. 外部のサービス</h2>
+<h3>YouTube（Google）</h3>
+<p>本アプリは <strong>YouTube API サービス</strong>を利用しています。動画は YouTube 公式の埋め込みプレイヤーで再生し、検索画面は YouTube のサイトをそのまま表示します。
+これらの画面では、YouTube（Google）がクッキーなどを使って情報を保存・取得することがあります。その扱いは Google のプライバシーポリシーに従います。</p>
+<ul>
+  <li><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube 利用規約</a></li>
+  <li><a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google プライバシーポリシー</a></li>
+</ul>
+<p>本アプリは YouTube / Google のアカウントにアクセスせず、アカウントの情報を受け取りません。</p>
+<h3>Cloudflare</h3>
+<p>サーバーとこのページは Cloudflare のサービスで動いています。通信の際、IPアドレスなどの接続情報が Cloudflare によって処理されます。
+<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare のプライバシーポリシー</a></p>
+<h3>SteamVR</h3>
+<p>VR表示は SteamVR の仕組みを使います。本アプリから SteamVR に送るのは、表示する画面とその置き場所だけです。</p>
+
+<h2>5. お子さまの利用</h2>
+<p>YouTube の利用規約に定める年齢に満たない方は、保護者の方の許可を得てからお使いください。</p>
+
+<h2>6. このポリシーの変更</h2>
+<p>内容を変えるときは、このページで知らせます。大事な変更のときは、アプリでもう一度同意をお願いします。</p>
+
+<nav><a href="terms.html">利用規約</a><a href="licenses.html">ライセンス</a></nav>
+</main>
+</body>
+</html>

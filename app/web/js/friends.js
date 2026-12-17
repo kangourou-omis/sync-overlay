@@ -19,6 +19,8 @@
     cancel(code) { return F.send({ t: "cancel", code }); },
     remove(code) { return F.send({ t: "remove", code }); },
     invite(code, room) { return F.send({ t: "invite", code, room }); },
+    // フレンド機能のデータ(サーバーの受け取り箱)を全部消す。フレンドの一覧からも外れ、フレンドコードは新しくなる
+    deleteMyData() { return F.send({ t: "deleteMe" }); },
     hello() { const p = SO.profile.get(); if (ws?.readyState === 1 && p) ws.send(JSON.stringify({ t: "hello", secret: SO.identity.get().secret, name: p.name, color: p.color, photo: p.photo || undefined })); },
   };
   const emit = () => listeners.forEach((f) => f());
@@ -55,6 +57,11 @@
       if (sock !== ws) return;
       F.ready = false; emit();
       if (e.code === 4005) { SO.identity.renew(); timer = setTimeout(connect, 500); return; } // ごくまれなコードの重なり → 作り直す
+      if (e.code === 4006) { // 消した → 新しいフレンドコードで作り直す
+        SO.identity.renew(); F.friends = []; F.incoming = []; F.sent = []; F.profiles = {}; emit();
+        ui.toast("フレンド機能のデータを削除しました。フレンドコードは新しくなりました", null, 6000);
+        timer = setTimeout(connect, 500); return;
+      }
       timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++));
     };
   }

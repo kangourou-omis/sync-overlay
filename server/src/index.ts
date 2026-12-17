@@ -15,6 +15,7 @@
 //   - 写真はフレンドにだけ渡す(フレンドをやめると相手の箱からも消える)
 //   - 届けるのは「フレンド申請」「承認」「部屋への招待」だけ。オンラインかどうか・どの部屋にいるかは記録も表示もしない
 //   - 招待は相手がアプリを開いているときだけ届く(保存しない)
+//   - 本人がアプリの設定から消せる。最後に使ってから1年たつと自動で消える
 //
 // エンドポイント: GET /rooms/{code}/ws  (WebSocket)
 //                 GET /users/{friendCode}/ws  (WebSocket。本人だけが接続できる)
@@ -40,6 +41,7 @@ const ICON_MAX = 16 * 1024;
 const ICON_DATA = /^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/;
 const MAX_FRIENDS = 200;
 const MAX_REQUESTS = 50;
+const KEEP_MS = 365 * 24 * 60 * 60 * 1000; // フレンドのデータは最後に使ってから1年で消す
 
 const ROOM_CODE = /^[A-Z0-9]{6}$/;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -623,6 +625,8 @@ export class User implements DurableObject {
       const old = await this.ctx.storage.get<FProfile>("profile");
       await this.ctx.storage.put("profile", prof);
       att.authed = true; ws.serializeAttachment(att);
+      // 最後に使ってから1年たったら、この箱(フレンドのデータ)を自動で消す。使うたびに延ばす
+      await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
       ws.send(JSON.stringify(this.snapshot(d)));
       // フレンドの色と写真は1人ずつ送る(まとめると大きくなるため)
       for (const f of d.friends) {
@@ -635,6 +639,11 @@ export class User implements DurableObject {
       return;
     }
     if (!att.authed) return;
+    if (msg.t === "deleteMe") { // 本人の操作: フレンド機能のデータを全部消す
+      await this.wipe();
+      for (const w of this.ctx.getWebSockets()) { try { w.close(4006, "deleted"); } catch { /* 切断済み */ } }
+      return;
+    }
     const d = (await this.data())!;
     const to = typeof msg.code === "string" ? msg.code.toUpperCase() : "";
     if (!FRIEND_CODE.test(to) || to === me) return ws.send(JSON.stringify({ t: "ferror", code: "bad_code" }));
@@ -753,6 +762,25 @@ export class User implements DurableObject {
     await this.save(d);
     this.push(this.snapshot(d));
     return ok;
+  }
+
+  /** この箱を消す。フレンドの一覧からも自分を外し、送った申請は取り消す */
+  private async wipe() {
+    const d = await this.data();
+    const me = await this.myCode();
+    if (d && me) {
+      for (const f of d.friends) await this.tell(f.code, { op: "removed", from: me });
+      for (const c of d.sent) await this.tell(c, { op: "cancel", from: me });
+    }
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.code = "";
+  }
+
+  // 1年使われなかった
+  async alarm() {
+    if (this.ctx.getWebSockets().length > 0) { await this.ctx.storage.setAlarm(Date.now() + KEEP_MS); return; }
+    await this.wipe();
   }
 
   async webSocketClose() { /* 何もしない(オンラインかどうかは記録しない) */ }

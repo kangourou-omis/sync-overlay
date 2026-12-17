@@ -4,6 +4,8 @@ window.SO = window.SO || {};
 (() => {
   const params = new URLSearchParams(location.search);
   SO.SERVER = params.get("server") || "ws://127.0.0.1:8787";
+  // 利用規約・プライバシーポリシーのある場所(本番のサイト。アプリ内の仮想ドメインで開いているときも本番を見せる)
+  SO.LEGAL_BASE = location.protocol === "https:" && location.hostname.endsWith(".workers.dev") ? location.origin : "https://sync-overlay-server.syncoverlay.workers.dev";
   SO.CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 見間違えやすい 0/O, 1/I は使わない
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));

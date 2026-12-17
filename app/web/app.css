@@ -1,3 +1,9 @@
+/* フォントはアプリと一緒に配る(外部の Google Fonts へ利用者の通信を送らないため)。ライセンス: fonts/OFL-*.txt */
+@font-face { font-family: "Zen Kaku Gothic New"; src: url("fonts/ZenKakuGothicNew-Regular.woff") format("woff"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Zen Kaku Gothic New"; src: url("fonts/ZenKakuGothicNew-Medium.woff") format("woff"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Zen Kaku Gothic New"; src: url("fonts/ZenKakuGothicNew-Bold.woff") format("woff"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Dela Gothic One"; src: url("fonts/DelaGothicOne-Regular.woff") format("woff"); font-weight: 400; font-display: swap; }
+
 /* 案A「浮かぶドック」
    夜の部屋で画面が光っているような紺。操作はプレイヤー下のドック1か所、リストは右の半透明の面。
    動きは「押したことへの返事」に絞る(伸びる・現れる・減っていく)。prefers-reduced-motion では止める。 */
