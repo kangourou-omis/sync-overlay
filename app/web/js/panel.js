@@ -30,7 +30,7 @@
   }
 
   // ---- ヘッダー ----
-  $("copyCode").onclick = () => { navigator.clipboard?.writeText(R.code); ui.toast("部屋コードをコピーしました", null, 2500); };
+  $("copyCode").onclick = () => { navigator.clipboard?.writeText(R.code); SO.motion.copied($("copyCode")); };
   // VR: 表示中だけ「目の前に呼ぶ」ボタンを出す
   const vrBtn = $("vrBtn");
   const showVr = (st) => { vrBtn.hidden = st.state !== "on" && st.state !== "mini"; };
@@ -39,12 +39,19 @@
 
   $("leave").onclick = async () => { if (await ui.confirm("部屋から退出しますか？", "退出")) R.leave(); };
 
+  let avatarIds = new Set();
+  R.on("lobby", () => { avatarIds = new Set(); });
   function renderHeader() {
     const host = R.isHost();
     // 役割と部屋の決まりは、チップではなく短い文で伝える
     $("modeLabel").textContent = (host ? "あなたがホストです。" : "") +
       (R.mode === "open" ? "みんなで操作できる部屋" : "操作はホスト中心の部屋") + (R.locked ? "（ロック中・新しい人は入れません）" : "");
-    $("avatars").replaceChildren(...R.members.slice(0, 6).map(avatar));
+    // 新しく入った人のアイコンは1人ずつ弾んで並ぶ(部屋に入った直後は全員)
+    const shown = R.members.slice(0, 6), els = shown.map(avatar);
+    $("avatars").replaceChildren(...els);
+    let k = 0;
+    shown.forEach((m, i) => { if (!avatarIds.has(m.id)) SO.motion.pop(els[i], 110 * k++); });
+    avatarIds = new Set(shown.map((m) => m.id));
     $("memberCount").textContent = `${R.members.length}人で見ています`;
     $("settingsBtn").hidden = !host;
     renderDock();
@@ -99,7 +106,7 @@
     const opt = (mode, title, desc) => el("label", { class: "opt" },
       el("input", { type: "radio", name: "mode", checked: R.mode === mode, onchange: () => R.send({ t: "setMode", mode }) }),
       el("div", {}, title, el("small", {}, desc)));
-    const lock = el("input", { type: "checkbox", checked: R.locked, onchange: () => R.send({ t: "lock", locked: lock.checked }) });
+    const lock = el("input", { type: "checkbox", class: "switch", checked: R.locked, onchange: () => R.send({ t: "lock", locked: lock.checked }) });
     ui.custom([
       el("h3", {}, "部屋の設定"),
       el("div", { class: "muted" }, "ゲストができること"),
@@ -121,7 +128,11 @@
     const s = R.state;
     const has = !!s?.videoId && !s.idle;
     $("playBtn").disabled = !has || !R.can("control");
-    $("playIcon").setAttribute("d", has && s.playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M7 4l13 8-13 8z");
+    const d = has && s.playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M7 4l13 8-13 8z";
+    if ($("playIcon").getAttribute("d") !== d) {
+      $("playIcon").setAttribute("d", d);
+      SO.motion.iconSwap($("playIcon").ownerSVGElement); // 再生 ⇄ 一時停止で回りながら入れ替わる
+    }
     $("playBtn").setAttribute("aria-label", has && s.playing ? "一時停止" : "再生");
     $("skipBtn").disabled = !R.can("skip") || !has;
     $("urlOpen").disabled = !R.can("add");
@@ -325,7 +336,8 @@
   function saveToMylist(videoIds) {
     const l = mylists.selected();
     if (!l) return;
-    if (mylists.addItems(l.id, videoIds)) ui.toast(`マイリスト「${l.name}」に保存しました`, null, 2500);
+    const btn = SO.motion.pressed();
+    if (mylists.addItems(l.id, videoIds)) { if (btn) SO.motion.burst(btn); else ui.toast(`マイリスト「${l.name}」に保存しました`, null, 2500); }
     else ui.toast(`マイリスト「${l.name}」に登録済みです`, null, 2500);
   }
   async function addToMylistFromInput(input) {

@@ -83,6 +83,7 @@
         R.enter(m.room);
       },
     }, 30000);
+    SO.motion.ring(SO.$("toast"));
   }
 
   SO.profile.onChange(() => { if (ws?.readyState === 1) F.hello(); else connect(); });

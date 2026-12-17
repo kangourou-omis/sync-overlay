@@ -206,6 +206,26 @@ label.opt small { display: block; color: var(--muted); }
 .hasPill .tab.active { background: transparent; }
 .tabPill { position: absolute; z-index: 0; border-radius: 22px; background: var(--accent); pointer-events: none; }
 .bloom { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: radial-gradient(60% 55% at 50% 45%, rgba(201,188,255,.20), transparent 70%); }
+/* 試作ページで決めた動き(2026-12-18) */
+input[type=checkbox].switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; padding: 0; border-radius: 13px; background: var(--glass2); border: 1px solid var(--line); cursor: pointer; transition: background .25s, border-color .25s, box-shadow .4s; }
+input[type=checkbox].switch::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text); transition: translate var(--knob-dur, .4s) var(--knob-ease, ease), background .2s; }
+input[type=checkbox].switch:checked { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 14px rgba(201,188,255,.5); }
+input[type=checkbox].switch:checked::before { translate: 18px 0; background: var(--on-accent); }
+input[type=checkbox].switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#modal input[type=checkbox].switch { width: 44px; margin-top: 0; }
+label.opt:has(.switch) { align-items: center; }
+svg.fx { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+button.flashed { color: var(--ok); border-color: var(--ok); }
+button.flashed:has(svg.fx) { display: inline-flex; align-items: center; gap: 6px; }
+button.flashed .star { color: var(--warn); }
+#myFriendCode { white-space: nowrap; }
+.spark { position: fixed; z-index: 40; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; pointer-events: none; }
+#toast svg.bell { width: 20px; height: 20px; color: var(--accent); transform-origin: 50% 10%; }
+.dotRing { position: relative; display: inline-block; width: 16px; height: 16px; flex: none; vertical-align: -3px; }
+.dotRing b { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: var(--accent); transform: rotate(calc(var(--k) * 45deg)) translateY(-6px); animation: dotPulse 1s infinite; animation-delay: calc(var(--k) * .125s - 1s); }
+.conn.lost .dotRing b { background: var(--danger); }
+.conn > i { display: none; }
+@keyframes dotPulse { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 @keyframes ring { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 63; } }

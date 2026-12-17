@@ -161,7 +161,7 @@
       el("div", { class: "btns" }, el("button", { class: "ghost", onclick: () => ui.close() }, "やめる"))]);
   };
   $("lastRoom").onclick = () => R.enter(localStorage.getItem("lastRoom"));
-  $("copyFriendCode").onclick = () => { navigator.clipboard?.writeText(SO.fmtCode(SO.identity.get().code)); ui.toast("フレンドコードをコピーしました", null, 2500); };
+  $("copyFriendCode").onclick = () => { navigator.clipboard?.writeText(SO.fmtCode(SO.identity.get().code)); SO.motion.copied($("copyFriendCode")); };
 
   // ---- タブ ----
   let tab = "mylist";
@@ -217,7 +217,7 @@
     box.replaceChildren(...[
       el("p", { class: "muted", style: "margin:4px 0 8px" }, "フレンドになると、部屋の中から招待を送り合えます。オンラインかどうかや、どの部屋にいるかは表示されません。"),
       el("div", { class: "toolbar" }, codeIn, el("button", { class: "primary", onclick: send }, "申請する")),
-      F.ready ? null : el("p", { class: "muted" }, "フレンドのサーバーにつないでいます…"),
+      F.ready ? null : el("p", { class: "muted" }, SO.motion.dotRing(), " フレンドのサーバーにつないでいます…"),
       ...section(`届いた申請（${F.incoming.length}）`, F.incoming.map((f) => row({ name: f.name }, SO.fmtCode(f.code),
         el("button", { class: "small primary", onclick: () => F.accept(f.code) }, "承認"),
         el("button", { class: "small ghost", onclick: () => F.decline(f.code) }, "断る")))),
@@ -232,7 +232,9 @@
     ].filter(Boolean));
   }
   F.onChange(() => {
-    $("friendBadge").textContent = F.incoming.length || "";
+    const badge = $("friendBadge"), n = F.incoming.length;
+    if (n > (Number(badge.textContent) || 0)) SO.motion.pop(badge); // 申請が増えたら弾む
+    badge.textContent = n || "";
     if (tab === "friends") renderTab();
   });
 
@@ -245,7 +247,7 @@
     const mode = (v, label, desc) => el("label", { class: "opt" },
       el("input", { type: "radio", name: "defMode", checked: s.defaultMode === v, onchange: () => SO.settings.set({ defaultMode: v }) }),
       el("div", {}, label, el("small", {}, desc)));
-    const photos = el("input", { type: "checkbox", checked: s.showPhotos, onchange: () => SO.settings.set({ showPhotos: photos.checked }) });
+    const photos = el("input", { type: "checkbox", class: "switch", checked: s.showPhotos, onchange: () => SO.settings.set({ showPhotos: photos.checked }) });
     $("h-settings").replaceChildren(el("div", { class: "settings" },
       el("h4", { class: "secTitle" }, "音量"),
       el("div", { class: "volRow" }, vol, volText),
@@ -297,11 +299,11 @@
       input.addEventListener("input", () => { const v = Number(input.value); out.textContent = `${v.toFixed(2)}${unit}`; SO.settings.set({ [key]: v }); });
       return el("div", { class: "vrRow" }, el("span", { class: "vrLabel" }, label), input, out);
     };
-    const on = el("input", { type: "checkbox", checked: s.vrEnabled, onchange: () => SO.settings.set({ vrEnabled: on.checked }) });
+    const on = el("input", { type: "checkbox", class: "switch", checked: s.vrEnabled, onchange: () => SO.settings.set({ vrEnabled: on.checked }) });
     const summon = el("button", { class: "ghost small", onclick: () => { SO.vr.summon(); ui.toast("VRの画面を目の前に呼びました", null, 2500); } }, "目の前に呼ぶ");
     summon.disabled = !["on", "mini"].includes(st.state);
     vrLine.summon = summon;
-    const auto = el("input", { type: "checkbox", checked: !!SO.vr.autoLaunch, onchange: () => SO.vr.setAutoLaunch(auto.checked) });
+    const auto = el("input", { type: "checkbox", class: "switch", checked: !!SO.vr.autoLaunch, onchange: () => SO.vr.setAutoLaunch(auto.checked) });
     vrLine.auto = auto;
     return [
       el("h4", { class: "secTitle" }, "VR表示"),
