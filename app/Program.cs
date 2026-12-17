@@ -19,7 +19,10 @@ internal static class Program
     // 本番の配信元(同期サーバーと画面を配る Cloudflare Worker)。空のうちは開発用(ローカルの wrangler dev)に繋ぐ。
     internal const string ProdBase = "https://sync-overlay-server.syncoverlay.workers.dev";
 
-    internal static string LogPath = Path.Combine(AppContext.BaseDirectory, "app.log");
+    // 保存先はユーザーごとの領域(exeの場所は書き込めないことがある: Program Files など)
+    internal static readonly string DataRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SyncOverlay");
+    internal static string LogPath = Path.Combine(DataRoot, "logs", "app.log");
     private static readonly object LogLock = new();
 
     internal static void Log(string line)
@@ -95,7 +98,7 @@ internal sealed class MainForm : Form
     public MainForm(Options opt)
     {
         _opt = opt;
-        Program.LogPath = Path.Combine(AppContext.BaseDirectory, $"app-{opt.Profile}.log");
+        Program.LogPath = Path.Combine(Program.DataRoot, "logs", $"app-{opt.Profile}.log");
         Text = $"Sync Overlay (仮) - {opt.Profile}";
         ClientSize = new Size(1280, 800);
         // 読み込み中も白くせず、アプリの背景色(紺)で待つ
@@ -111,10 +114,9 @@ internal sealed class MainForm : Form
 
     private async Task InitAsync()
     {
-        File.WriteAllText(Program.LogPath, "");
-        var dataDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SyncOverlay", "webview-" + _opt.Profile);
+        try { Directory.CreateDirectory(Path.GetDirectoryName(Program.LogPath)!); File.WriteAllText(Program.LogPath, ""); }
+        catch { /* ログが書けなくても動かす */ }
+        var dataDir = Path.Combine(Program.DataRoot, "webview-" + _opt.Profile);
 
         // 同期のため、ホストの操作に合わせて視聴者側でも再生を始められるようにする。
         // (視聴者は自分で部屋に参加している=同意している。プレイヤーは画面に表示されている時だけ再生する)

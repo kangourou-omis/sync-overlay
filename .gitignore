@@ -7,3 +7,4 @@ webview-data/
 node_modules/
 .wrangler/
 .dev.vars
+dist/

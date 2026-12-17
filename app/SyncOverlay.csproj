@@ -8,6 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SyncOverlay</AssemblyName>
     <RootNamespace>SyncOverlay</RootNamespace>
+    <Version>0.1.0</Version>
+    <Product>Sync Overlay</Product>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- openvr_api.cs(Valve 提供)の警告は抑える -->
     <NoWarn>$(NoWarn);CS0649;CS8618;CS8625;CS8600;CS8601;CS8603;CS8604;CS0169</NoWarn>
@@ -16,9 +18,12 @@
   <!-- 配布版: あらかじめ機械語にしておき、初回起動(PCを起動して最初の1回)を速くする -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>false</SelfContained>
+    <!-- .NET を同梱する(使う人のPCに .NET 10 を入れてもらわなくて済む) -->
+    <SelfContained>true</SelfContained>
     <PublishReadyToRun>true</PublishReadyToRun>
     <TieredPGO>true</TieredPGO>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>ja;en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>
