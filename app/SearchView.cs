@@ -76,6 +76,9 @@ internal sealed class SearchView
         _form.Controls.Add(_view);
         await _view.EnsureCoreWebView2Async(_env);
         var core = _view.CoreWebView2;
+        // 検索画面は動画を探す場所。音は常に消す(再生は部屋の公式プレイヤーだけで行う)。
+        // 動画を押した瞬間に開く動画ページの音が鳴らないように。サイトの中身には手を加えない(タブのミュートと同じ)
+        core.IsMuted = true;
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
 
@@ -86,12 +89,11 @@ internal sealed class SearchView
             var id = VideoIdOf(core.Source);
             if (id == null) { if (IsYouTube(core.Source)) _lastList = core.Source; return; }
             Pick(id);
-            // 動画ページに留まらない(2つ目のプレイヤーで再生しない)。直前の検索結果を開き直す
-            core.Navigate(_lastList ?? "https://www.youtube.com/");
+            _ = BackToListAsync(core);
         };
         core.NavigationStarting += (_, e) =>
         {
-            if (IsYouTube(e.Uri)) return;
+            if (IsYouTube(e.Uri)) { Program.Log("search load " + e.Uri); return; }
             e.Cancel = true;
             OpenExternal(e.Uri);
         };
@@ -101,6 +103,23 @@ internal sealed class SearchView
             if (VideoIdOf(e.Uri) is { } id) Pick(id); else OpenExternal(e.Uri);
         };
         _ready = true;
+    }
+
+    /// <summary>
+    /// 動画ページに留まらない(2つ目のプレイヤーで再生しない)。
+    /// 「戻る」で検索結果へ戻す(読み込み直さないので、すぐ次の動画を押せる)。戻れなかった時だけ開き直す。
+    /// </summary>
+    private async Task BackToListAsync(CoreWebView2 core)
+    {
+        // YouTube が動画ページへの切り替えを終えてから戻る(早すぎると表示が動画ページのまま固まる。0.08秒では失敗、0.7秒で安定)
+        await Task.Delay(700);
+        if (VideoIdOf(core.Source) == null) return;
+        if (core.CanGoBack) core.GoBack();
+        await Task.Delay(1500);
+        Program.Log("search after back: " + core.Source);
+        if (VideoIdOf(core.Source) == null) return;
+        Program.Log("search back failed, reload list");
+        core.Navigate(_lastList ?? "https://www.youtube.com/");
     }
 
     private void Pick(string? id)

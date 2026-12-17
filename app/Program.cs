@@ -56,6 +56,7 @@ internal sealed class Options
     public string? Web { get; }
     public bool Dev { get; }          // 開発用: ローカルの同期サーバーと、アプリ内の画面を使う
     public string? ClickAt { get; }   // 調査用: "x,y,待ちミリ秒"
+    public bool MuteAll { get; }          // 確認用: このアプリの音をすべて消す(自動テストで音を出さない)
     public string? SearchClickAt { get; } // 確認用: 検索画面の中を "x,y,待ちミリ秒" でクリック
     public bool NoVr { get; }        // VR表示を使わない(1台で2つ起動して試すとき、片方だけVRに出す)
     public bool AdLog { get; }                 // 調査用: 広告に関係する通信を記録する
@@ -79,6 +80,7 @@ internal sealed class Options
                 // 開発・確認用(配布版には入れない): 画面の保存は YouTube の映像を含みうるため
                 case "--clickat": ClickAt = args[++i]; break;
                 case "--searchclick": SearchClickAt = args[++i]; break;
+                case "--muteall": MuteAll = args[++i] == "1"; break;
                 case "--adlog": AdLog = args[++i] == "1"; break;
                 case "--tracking": NoTrackingPrevention = args[++i] == "off"; break;
                 case "--screenshot": Screenshot = args[++i]; break;
@@ -164,6 +166,7 @@ internal sealed class MainForm : Form
             Path.Combine(AppContext.BaseDirectory, "web"), CoreWebView2HostResourceAccessKind.Allow);
 
         // VR表示(SteamVR が動いている時だけ。SteamVR を勝手に起動することはしない)
+        if (_opt.MuteAll) core.IsMuted = true;
         var search = new SearchView(this, env, script => core.ExecuteScriptAsync(script));
         _vr = new VrManager(this, _opt.Profile, core, search, _opt.NoVr);
         if (_opt.ChipShot is { } chip) _vr.SaveChipPng(chip);
@@ -222,7 +225,7 @@ internal sealed class MainForm : Form
             }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
-        if (_opt.SearchClickAt is { } sca)
+        foreach (var sca in (_opt.SearchClickAt ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
         {
             var a = sca.Split(',').Select(double.Parse).ToArray();
             _ = Task.Delay((int)a[2]).ContinueWith(async _ =>
