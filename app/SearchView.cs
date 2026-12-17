@@ -59,6 +59,10 @@ internal sealed class SearchView
         if (_want is { } r)
         {
             _view.Bounds = r;
+            // 表示倍率だけ下げて、狭いパネルでも「サムネイルの下にタイトル」の見やすい並びにする
+            // (ブラウザの拡大縮小と同じ。サイトの中身には手を加えない)
+            var dipWidth = r.Width / Scale;
+            _view.ZoomFactor = Math.Clamp(dipWidth / 560.0, 0.5, 1.0);
             _view.Visible = true;
             _view.BringToFront();
         }
