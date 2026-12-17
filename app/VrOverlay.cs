@@ -66,7 +66,32 @@ internal sealed class VrOverlay : IDisposable
     {
         Transform = t;
         Placed = true;
+        _attachDev = uint.MaxValue;
         OpenVR.Overlay.SetOverlayTransformAbsolute(_handle, ETrackingUniverseOrigin.TrackingUniverseStanding, ref t);
+    }
+
+    // つかんでいる間はコントローラーにくっつける: 位置は SteamVR が毎フレーム更新するので、動かしてもガクガクしない
+    private uint _attachDev = uint.MaxValue;
+    private HmdMatrix34_t _attachRel;
+    public bool Attached => _attachDev != uint.MaxValue;
+
+    public void AttachTo(uint device, HmdMatrix34_t devicePose)
+    {
+        _attachRel = VrMath.Mul(VrMath.InvRigid(devicePose), Transform);
+        _attachDev = device;
+        OpenVR.Overlay.SetOverlayTransformTrackedDeviceRelative(_handle, device, ref _attachRel);
+    }
+
+    /// <summary>くっつけている間: 当たり判定のために今の位置を計算しておく(表示は SteamVR 任せ)</summary>
+    public void FollowAttached(HmdMatrix34_t devicePose)
+    {
+        if (Attached) Transform = VrMath.Mul(devicePose, _attachRel);
+    }
+
+    /// <summary>離した: 今の位置にそのまま置く</summary>
+    public void Detach()
+    {
+        if (Attached) SetTransform(Transform);
     }
 
     public static bool HeadPose(out HmdMatrix34_t m)

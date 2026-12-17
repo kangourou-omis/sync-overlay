@@ -126,7 +126,27 @@ internal sealed class VrKeyboard : IDisposable
     public void SetTransform(HmdMatrix34_t m)
     {
         Transform = m;
+        _attachDev = uint.MaxValue;
         _ov?.SetAbsolute(m);
+    }
+
+    // つかんでいる間はコントローラーにくっつける(画面と同じ。SteamVR が毎フレーム動かすので滑らか)
+    private uint _attachDev = uint.MaxValue;
+    private HmdMatrix34_t _attachRel;
+    public bool Attached => _attachDev != uint.MaxValue;
+    public void AttachTo(uint device, HmdMatrix34_t devicePose)
+    {
+        _attachRel = VrMath.Mul(VrMath.InvRigid(devicePose), Transform);
+        _attachDev = device;
+        _ov?.SetDeviceRelative(device, _attachRel);
+    }
+    public void FollowAttached(HmdMatrix34_t devicePose)
+    {
+        if (Attached) Transform = VrMath.Mul(devicePose, _attachRel);
+    }
+    public void Detach()
+    {
+        if (Attached) SetTransform(Transform);
     }
 
     /// <summary>離したとき: 今の場所を頭からの位置として覚える</summary>

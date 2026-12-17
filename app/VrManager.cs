@@ -374,7 +374,9 @@ internal sealed class VrManager : IDisposable
 
         while (!_stopLoop)
         {
-            Thread.Sleep(12);
+            // 画面を動かしている間は、ヘッドセットの表示1回ごとに更新する(ガクガクしないように)
+            if (_smoothOn && OpenVR.Overlay != null && OpenVR.Overlay.WaitFrameSync(30) == EVROverlayError.None) { }
+            else Thread.Sleep(12);
             var now = sw.Elapsed.TotalSeconds;
             var dt = (float)Math.Min(0.1, now - last);
             last = now;
@@ -478,6 +480,7 @@ internal sealed class VrManager : IDisposable
                     {
                         var mid = (hands[0].S.Origin + hands[1].S.Origin) / 2;
                         var dist = Vector3.Distance(hands[0].S.Origin, hands[1].S.Origin);
+                        _smoothOn = false; _smoothHand = null;
                         if (!two.on)
                             two = (true, Math.Max(dist, 0.05f), _overlay.Width, mid, _overlay.Transform);
                         var scale = dist / two.dist;
@@ -492,8 +495,14 @@ internal sealed class VrManager : IDisposable
                         // 片手を離した: 残った手で、そのままの位置から持ち続ける
                         two.on = false;
                         foreach (var h in hands)
-                            if (h.Grabbing) h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay.Transform);
+                            if (h.Grabbing)
+                            {
+                                h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay.Transform);
+                                StartSmoothGrab(h);
+                            }
                     }
+
+                    if (_smoothOn) StepSmooth(dt);
 
                     // チップ: 指しているときは明るくする。時計は分が変わったら描き直す
                     var chipHover = hands.Any(x => x.Target == 2);
@@ -527,6 +536,104 @@ internal sealed class VrManager : IDisposable
         }
     }
 
+    private readonly TrackedDevicePose_t[] _handPoses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
+
+    // ---- 画面をつかんで動かす: ふんわり追いかける ----
+    // 画面は手が示す位置(目標)へ毎フレーム少しずつ近づく。手の小さな震えは吸収され、大きく動かすと滑らかに付いてくる。
+    // 手首をひねっても傾かないよう、画面は常に水平に保つ。離したら最後の目標までそのまま着地する。
+    private const float SmoothTau = 0.09f;   // 追いかけの速さ(秒)。大きいほどふんわり
+    private bool _smoothOn;
+    private Hand? _smoothHand;
+    private HmdMatrix34_t _smoothRel, _smoothTarget;
+    private Vector3 _smoothPos;
+    private Quaternion _smoothRot;
+
+    private void StartSmoothGrab(Hand h)
+    {
+        if (_overlay == null || !HandDevice(h, out _, out var dp, predict: true)) { _smoothHand = null; return; }
+        _smoothRel = VrMath.Mul(VrMath.InvRigid(dp), _overlay.Transform);
+        _smoothTarget = Upright(_overlay.Transform);
+        if (!_smoothOn) { _smoothPos = VrMath.Pos(_overlay.Transform); _smoothRot = ToQuat(_overlay.Transform); }
+        _smoothHand = h;
+        _smoothOn = true;
+    }
+
+    private void StepSmooth(float dt)
+    {
+        if (_overlay == null) { _smoothOn = false; return; }
+        var k = 1f - MathF.Exp(-Math.Max(dt, 0.001f) / SmoothTau);
+        var tp = VrMath.Pos(_smoothTarget);
+        var tq = ToQuat(_smoothTarget);
+        _smoothPos = Vector3.Lerp(_smoothPos, tp, k);
+        _smoothRot = Quaternion.Normalize(Quaternion.Slerp(_smoothRot, tq, k));
+        _overlay.SetTransform(FromQuat(_smoothRot, _smoothPos));
+        // 離した後、目標にほぼ着いたら終わり
+        if (_smoothHand == null && Vector3.Distance(_smoothPos, tp) < 0.001f && MathF.Abs(Quaternion.Dot(_smoothRot, tq)) > 0.99999f)
+            _smoothOn = false;
+    }
+
+    /// <summary>画面の向きから「ひねり(横の傾き)」を除く: 正面の向きはそのままで、上下はいつも世界の上下に合わせる</summary>
+    private static HmdMatrix34_t Upright(HmdMatrix34_t m)
+    {
+        var z = Vector3.Normalize(VrMath.AxisZ(m));
+        var x = Vector3.Cross(Vector3.UnitY, z);
+        if (x.LengthSquared() < 1e-4f) return m; // 真上/真下を向いている: そのまま
+        x = Vector3.Normalize(x);
+        var y = Vector3.Cross(z, x);
+        return new HmdMatrix34_t
+        {
+            m0 = x.X, m1 = y.X, m2 = z.X, m3 = m.m3,
+            m4 = x.Y, m5 = y.Y, m6 = z.Y, m7 = m.m7,
+            m8 = x.Z, m9 = y.Z, m10 = z.Z, m11 = m.m11,
+        };
+    }
+
+    private static Quaternion ToQuat(in HmdMatrix34_t m) => Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(new Matrix4x4(
+        m.m0, m.m4, m.m8, 0, m.m1, m.m5, m.m9, 0, m.m2, m.m6, m.m10, 0, 0, 0, 0, 1)));
+
+    private static HmdMatrix34_t FromQuat(Quaternion q, Vector3 p)
+    {
+        var r = Matrix4x4.CreateFromQuaternion(q);
+        return new HmdMatrix34_t
+        {
+            m0 = r.M11, m1 = r.M21, m2 = r.M31, m3 = p.X,
+            m4 = r.M12, m5 = r.M22, m6 = r.M32, m7 = p.Y,
+            m8 = r.M13, m9 = r.M23, m10 = r.M33, m11 = p.Z,
+        };
+    }
+
+    private float _hz, _toPhotons;
+
+    /// <summary>
+    /// その手のコントローラーの番号と位置。predict=true なら、次に表示される瞬間の位置を予測して返す
+    /// (今の位置を使うと、表示されるときには手が先に進んでいて遅れて見える)
+    /// </summary>
+    private bool HandDevice(Hand h, out uint device, out HmdMatrix34_t pose, bool predict = false)
+    {
+        pose = default;
+        device = OpenVR.System.GetTrackedDeviceIndexForControllerRole(h.Right ? ETrackedControllerRole.RightHand : ETrackedControllerRole.LeftHand);
+        if (device >= OpenVR.k_unMaxTrackedDeviceCount) return false;
+        var ahead = 0f;
+        if (predict)
+        {
+            if (_hz <= 0)
+            {
+                var err = ETrackedPropertyError.TrackedProp_Success;
+                _hz = OpenVR.System.GetFloatTrackedDeviceProperty(0, ETrackedDeviceProperty.Prop_DisplayFrequency_Float, ref err);
+                if (_hz < 30 || _hz > 240) _hz = 90;
+                _toPhotons = OpenVR.System.GetFloatTrackedDeviceProperty(0, ETrackedDeviceProperty.Prop_SecondsFromVsyncToPhotons_Float, ref err);
+                if (_toPhotons < 0 || _toPhotons > 0.05f) _toPhotons = 0.011f;
+            }
+            float since = 0; ulong frame = 0;
+            OpenVR.System.GetTimeSinceLastVsync(ref since, ref frame);
+            ahead = Math.Clamp(1f / _hz - since + _toPhotons, 0f, 0.05f);
+        }
+        OpenVR.System.GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin.TrackingUniverseStanding, ahead, _handPoses);
+        if (!_handPoses[device].bPoseIsValid) return false;
+        pose = _handPoses[device].mDeviceToAbsoluteTracking;
+        return true;
+    }
+
     /// <summary>1本の手の操作(_gate の中で呼ぶ)</summary>
     private void HandleHand(Hand h, Hand other, float dt, ref Hand? active)
     {
@@ -540,6 +647,7 @@ internal sealed class VrManager : IDisposable
         {
             h.GrabbingKb = true;
             h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _kb.Transform);
+            if (HandDevice(h, out var dev, out var dp)) _kb.AttachTo(dev, dp);
             active = h;
         }
         if (h.GrabbingKb)
@@ -547,11 +655,13 @@ internal sealed class VrManager : IDisposable
             if (!h.S.Grab || _kb is not { IsOpen: true })
             {
                 h.GrabbingKb = false;
+                _kb?.Detach();
                 _kb?.RememberPlacement();
             }
             else
             {
-                _kb.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
+                if (_kb.Attached) { if (HandDevice(h, out _, out var dp2)) _kb.FollowAttached(dp2); }
+                else _kb.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
                 return;
             }
         }
@@ -561,14 +671,19 @@ internal sealed class VrManager : IDisposable
         {
             h.Grabbing = true;
             h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay!.Transform);
+            if (!other.Grabbing) StartSmoothGrab(h);
             active = h;
         }
         if (h.Grabbing)
         {
-            if (grabUp || !h.S.Grab) h.Grabbing = false;
+            if (grabUp || !h.S.Grab) { h.Grabbing = false; _smoothHand = null; } // 離した: 最後の目標までふんわり着地
             else
             {
-                if (!other.Grabbing) _overlay!.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
+                if (!other.Grabbing)
+                {
+                    if (_smoothHand == h) { if (HandDevice(h, out _, out var dp2, predict: true)) _smoothTarget = Upright(VrMath.Mul(dp2, _smoothRel)); }
+                    else _overlay!.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
+                }
                 return;
             }
         }
