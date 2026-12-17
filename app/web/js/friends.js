@@ -68,12 +68,15 @@
   setInterval(() => { if (ws?.readyState === 1) ws.send("ka"); }, 25000);
 
   // 招待が届いた
+  // 部屋の中にいるか(退出した後も R.code には前の部屋のコードが残るので、それだけでは判断しない)
+  const inRoom = () => document.body.classList.contains("inRoom");
+
   function onInvite(m) {
-    if (R.code === m.room) return; // もうその部屋にいる
+    if (inRoom() && R.code === m.room) return; // もうその部屋にいる
     ui.toast(`${m.name} さんが部屋 ${m.room} に招待しています`, {
       label: "入る",
       onClick: async () => {
-        if (R.code) {
+        if (inRoom()) {
           if (!(await ui.confirm(`今の部屋を出て、${m.name} さんの部屋に移りますか？`, "移る"))) return;
           R.leave();
         }
