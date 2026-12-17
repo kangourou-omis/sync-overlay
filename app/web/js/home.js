@@ -301,10 +301,13 @@
     const summon = el("button", { class: "ghost small", onclick: () => { SO.vr.summon(); ui.toast("VRの画面を目の前に呼びました", null, 2500); } }, "目の前に呼ぶ");
     summon.disabled = !["on", "mini"].includes(st.state);
     vrLine.summon = summon;
+    const auto = el("input", { type: "checkbox", checked: !!SO.vr.autoLaunch, onchange: () => SO.vr.setAutoLaunch(auto.checked) });
+    vrLine.auto = auto;
     return [
       el("h4", { class: "secTitle" }, "VR表示"),
       vrLine,
       el("label", { class: "opt" }, on, el("div", {}, "SteamVR が動いているときにVRへ表示する", el("small", {}, "このアプリの画面をそのままVRの中に浮かべます。SteamVR を勝手に起動することはありません"))),
+      el("label", { class: "opt" }, auto, el("div", {}, "SteamVR と一緒に起動する", el("small", {}, "SteamVR を起動すると、このアプリも自動で開きます（SteamVR を閉じると一緒に閉じます）。SteamVR につながったときに登録され、SteamVR の設定 →「起動/終了」からも切り替えられます"))),
       slider("vrWidth", "大きさ", 1, 3, 0.05, "m"),
       slider("vrDistance", "距離", 1, 4, 0.05, "m"),
       slider("vrHeight", "高さ", -0.6, 0.6, 0.05, "m"),
@@ -317,6 +320,7 @@
     vrLine.dataset.state = st.state;
     vrLine.lastChild.textContent = vrStatusText(st);
     if (vrLine.summon) vrLine.summon.disabled = !["on", "mini"].includes(st.state);
+    if (vrLine.auto) vrLine.auto.checked = !!SO.vr.autoLaunch;
   });
 
   SO.profile.onChange(() => { if (!$("home").hidden) renderSide(); });

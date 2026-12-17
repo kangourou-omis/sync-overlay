@@ -42,6 +42,7 @@ VRChat などで雑談しながら、友だちと **YouTube の動画を同じ�
 4. 「部屋をつくる」で部屋を作り、部屋コードを友だちに伝えます。友だちは部屋コードを入れて「入る」を押します
 
 VR では、SteamVR が動いていれば自動で表示されます（起動の順番はどちらが先でも大丈夫です）。
+設定の「SteamVR と一緒に起動する」をオンにすると、SteamVR の起動に合わせてアプリも開き、SteamVR を閉じると一緒に閉じます。
 詳しい使い方は同梱の「はじめにお読みください.txt」を見てください。
 
 ## データとプライバシー
@@ -147,6 +148,7 @@ The release build bundles .NET, so you don't need to install it.
 4. Click 「部屋をつくる」 (Create room) and share the room code. Friends enter the code and click 「入る」 (Join)
 
 In VR, the overlay appears automatically while SteamVR is running (start them in any order).
+Turn on "Launch with SteamVR" in the settings to have the app open when SteamVR starts and close when it exits.
 The app UI is currently in Japanese only.
 
 ## Data and privacy

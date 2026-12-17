@@ -33,11 +33,35 @@ internal static class Program
 
     internal static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew(); // 起動からの時間(起動の遅さを調べる用)
 
+    /// <summary>SteamVR の自動起動で立ち上がった(SteamVR を終了したら一緒に閉じる)</summary>
+    internal static bool LaunchedBySteamVr;
+
     [STAThread]
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainForm(new Options(args)));
+        var opt = new Options(args);
+        LaunchedBySteamVr = opt.SteamVr;
+
+        // 同じプロファイルで2つ目を起動したら、1つ目を手前に出して終わる
+        // (SteamVR の自動起動と手動の起動が重なったときなど。2つ動くと保存データを取り合ってしまう)
+        var name = "SyncOverlay-" + new string(opt.Profile.Where(char.IsLetterOrDigit).ToArray());
+        using var single = new Mutex(true, @"Local\" + name, out var first);
+        using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + name + "-show");
+        if (!first) { wake.Set(); return; }
+
+        var form = new MainForm(opt);
+        var waiter = new Thread(() =>
+        {
+            while (true)
+            {
+                wake.WaitOne();
+                try { form.BeginInvoke(() => { if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal; form.Activate(); }); }
+                catch { return; } // 終了済み
+            }
+        }) { IsBackground = true };
+        waiter.Start();
+        Application.Run(form);
     }
 }
 
@@ -58,6 +82,7 @@ internal sealed class Options
     public string? ClickAt { get; }   // 調査用: "x,y,待ちミリ秒"
     public bool MuteAll { get; }          // 確認用: このアプリの音をすべて消す(自動テストで音を出さない)
     public string? SearchClickAt { get; } // 確認用: 検索画面の中を "x,y,待ちミリ秒" でクリック
+    public bool SteamVr { get; }     // SteamVR の自動起動で立ち上がった
     public bool NoVr { get; }        // VR表示を使わない(1台で2つ起動して試すとき、片方だけVRに出す)
     public bool AdLog { get; }                 // 調査用: 広告に関係する通信を記録する
     public bool NoTrackingPrevention { get; }  // 調査用: WebView2 の追跡防止を切る
@@ -76,6 +101,7 @@ internal sealed class Options
                 case "--page": Page = args[++i]; break;
                 case "--web": Web = args[++i]; break;
                 case "--novr": NoVr = args[++i] == "1"; break;
+                case "--steamvr": SteamVr = args[++i] == "1"; break;
 #if DEBUG
                 // 開発・確認用(配布版には入れない): 画面の保存は YouTube の映像を含みうるため
                 case "--clickat": ClickAt = args[++i]; break;

@@ -26,6 +26,7 @@ internal sealed class VrManager : IDisposable
 
     private readonly Form _form;
     private readonly string _key;
+    private readonly string _profile;
     private readonly CoreWebView2 _core;
     private readonly SearchView _search;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
@@ -61,6 +62,7 @@ internal sealed class VrManager : IDisposable
         _core = core;
         _search = search;
         // プロファイルごとにキーを分ける(1台で2つ起動して試すときに重ならないように)
+        _profile = profile;
         _key = new string(profile.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
         if (_key.Length == 0) _key = "default";
         _timer.Tick += (_, _) => Tick();
@@ -72,6 +74,9 @@ internal sealed class VrManager : IDisposable
     private Task Run(string script) => _core.ExecuteScriptAsync(script);
 
     // ---- ページ(JavaScript)から ----
+
+    private void SendAutoLaunch() =>
+        _ = Run($"window.app?.vrAutoLaunch?.({{\"on\":{(AutoLaunch.Enabled ? "true" : "false")}}})");
 
     public void OnPageMessage(string json)
     {
@@ -108,6 +113,14 @@ internal sealed class VrManager : IDisposable
                         _overlay.PlaceInFront(_cfg);
                     }
                     Tick();
+                    break;
+                case "getAutoLaunch":
+                    SendAutoLaunch();
+                    break;
+                case "autoLaunch": // 設定の「SteamVR と一緒に起動する」
+                    AutoLaunch.SetEnabled(r.GetProperty("on").GetBoolean());
+                    lock (_gate) if (_overlay != null) AutoLaunch.Apply(_profile, _key); // つながっていなければ、次につながった時に反映
+                    SendAutoLaunch();
                     break;
                 case "status":
                     _lastStatus = "";
@@ -181,7 +194,10 @@ internal sealed class VrManager : IDisposable
         // ここからはオーバーレイが出ている時
         if (_quit || !running || !_cfg.Enabled)
         {
+            var steamVrQuit = _quit || !running;
             StopVr();
+            // SteamVR から起動された時は、SteamVR の終了に合わせて閉じる
+            if (steamVrQuit && Program.LaunchedBySteamVr) { Program.Log("SteamVR quit: closing"); UI(() => _form.Close()); return; }
             _retryAfter = DateTime.Now.AddSeconds(5); // 終了直後の SteamVR へすぐ繋ぎ直さない
             TickCore();
             return;
@@ -232,6 +248,7 @@ internal sealed class VrManager : IDisposable
                 return;
             }
             Program.Log("VR overlay created" + (_input == null ? " (no input)" : ""));
+            AutoLaunch.Apply(_profile, _key);
             UpdateCrop();
             var cap = _cap ?? await WindowCapture.StartAsync(_form.Handle);
             lock (_gate)

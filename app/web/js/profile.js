@@ -90,12 +90,16 @@ window.SO = window.SO || {};
     status: { state: window.chrome?.webview ? "waiting" : "unavailable", message: "" },
     onChange(f) { vrListeners.push(f); },
     summon() { post({ op: "summon" }); },
+    autoLaunch: null, // SteamVR と一緒に起動するか(C# 側の設定。null = まだ届いていない)
+    setAutoLaunch(on) { post({ op: "autoLaunch", on: !!on }); },
     sendConfig() {
       const s = SO.settings.get();
       post({ op: "config", enabled: s.vrEnabled, width: s.vrWidth, distance: s.vrDistance, height: s.vrHeight });
     },
   };
   (window.app ||= {}).vrStatus = (st) => { SO.vr.status = st; vrListeners.forEach((f) => f(st)); };
+  window.app.vrAutoLaunch = (r) => { SO.vr.autoLaunch = !!r.on; vrListeners.forEach((f) => f(SO.vr.status)); };
+  post({ op: "getAutoLaunch" });
   let vrTimer = 0, lastVr = "";
   setListeners.push((v) => {
     const key = [v.vrEnabled, v.vrWidth, v.vrDistance, v.vrHeight].join();
