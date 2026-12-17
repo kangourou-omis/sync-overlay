@@ -64,15 +64,8 @@
   app.vrWidth = (w) => SO.settings.set({ vrWidth: Math.round(w * 100) / 100 });
 
   // ---- 検索 ----
-  // 検索はVRで使っている時だけ: VRでは押す前に動画かどうか調べ、動画ページを開かずに部屋へ渡せる。
-  // パソコンのマウスだと押した瞬間に動画ページが開いて再生が始まってしまうので出さない(普段のブラウザで探してURLを貼る)
-  const showSearch = (st) => {
-    const on = ["on", "mini"].includes(st?.state);
-    const btn = $("searchTabBtn");
-    if (!on && !btn.hidden && btn.classList.contains("active")) document.querySelector('.tab[data-tab="queue"]')?.click();
-    btn.hidden = !on;
-  };
-  SO.vr.onChange(showSearch); showSearch(SO.vr.status);
+  // 検索タブ: VRでもパソコンのマウスでも、押す前に動画かどうか調べ、動画ページを開かずに部屋へ渡す(C# 側)
+  $("searchTabBtn").hidden = false;
   let searched = false;
   $("searchForm").addEventListener("submit", (e) => {
     e.preventDefault();

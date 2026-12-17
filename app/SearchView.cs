@@ -14,6 +14,7 @@ namespace SyncOverlay;
 internal sealed class SearchView
 {
     private readonly Form _form;
+    private readonly DesktopClicks _mouse;
     private readonly CoreWebView2Environment _env;
     private readonly Func<string, Task> _runMainScript;
     private WebView2? _view;
@@ -24,6 +25,8 @@ internal sealed class SearchView
     public SearchView(Form form, CoreWebView2Environment env, Func<string, Task> runMainScript)
     {
         _form = form;
+        _mouse = new DesktopClicks(this);
+        form.FormClosed += (_, _) => _mouse.Uninstall();
         _env = env;
         _runMainScript = runMainScript;
     }
@@ -65,8 +68,9 @@ internal sealed class SearchView
             _view.ZoomFactor = Math.Clamp(dipWidth / 560.0, 0.5, 1.0);
             _view.Visible = true;
             _view.BringToFront();
+            _mouse.Install();
         }
-        else _view.Visible = false;
+        else { _view.Visible = false; _mouse.Uninstall(); }
     }
 
     private async Task EnsureAsync()
@@ -153,5 +157,99 @@ internal sealed class SearchView
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http")) return;
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { /* 開けなくても続行 */ }
+    }
+
+    /// <summary>
+    /// パソコンのマウスで検索結果を押した時も、VRと同じく「押す前に動画かどうか調べる」ための仕組み。
+    /// 検索画面の上での左クリックだけをいったん止め(移動やホイールはそのまま通す)、
+    /// 動画なら部屋へ渡す。動画でなければ同じクリックをページへ送り直す。
+    /// アプリのウィンドウが手前にあり、検索画面が見えている間だけ動かす。
+    /// </summary>
+    private sealed class DesktopClicks
+    {
+        private const int WH_MOUSE_LL = 14, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202;
+        private delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int id, HookProc fn, IntPtr mod, uint thread);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr wParam, IntPtr lParam);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern IntPtr GetModuleHandle(string? name);
+
+        private readonly SearchView _s;
+        private readonly HookProc _proc; // 呼ばれている間は消えないように持っておく
+        private IntPtr _hook;
+        private bool _held;              // 押したのを止めている最中
+        private PointF _downAt;
+        private Task<string?>? _check;
+
+        public DesktopClicks(SearchView s) { _s = s; _proc = OnMouse; }
+
+        public void Install()
+        {
+            if (_hook != IntPtr.Zero) return;
+            _hook = SetWindowsHookEx(WH_MOUSE_LL, _proc, GetModuleHandle(null), 0);
+            Program.Log(_hook == IntPtr.Zero ? "search mouse hook failed" : "search mouse hook on");
+        }
+
+        public void Uninstall()
+        {
+            if (_hook == IntPtr.Zero) return;
+            UnhookWindowsHookEx(_hook);
+            _hook = IntPtr.Zero; _held = false;
+            Program.Log("search mouse hook off");
+        }
+
+        private IntPtr OnMouse(int code, IntPtr wParam, IntPtr lParam)
+        {
+            try
+            {
+                var msg = (int)wParam;
+                if (code >= 0 && (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP))
+                {
+                    var x = System.Runtime.InteropServices.Marshal.ReadInt32(lParam);
+                    var y = System.Runtime.InteropServices.Marshal.ReadInt32(lParam, 4);
+                    if (msg == WM_LBUTTONDOWN && Target(new Point(x, y)) is { } p)
+                    {
+                        _held = true; _downAt = p;
+                        _check = _s._view!.CoreWebView2 is { } core ? _s.VideoAtAsync(core, p.X, p.Y) : null;
+                        return (IntPtr)1; // ページへは送らない(後で決める)
+                    }
+                    if (msg == WM_LBUTTONUP && _held)
+                    {
+                        _held = false;
+                        var up = Target(new Point(x, y)) ?? _downAt;
+                        var down = _downAt; var check = _check; _check = null;
+                        _s._form.BeginInvoke(async () => await Finish(check, down, up));
+                        return (IntPtr)1;
+                    }
+                }
+            }
+            catch (Exception e) { Program.Log("search mouse error: " + e.Message); }
+            return CallNextHookEx(_hook, code, wParam, lParam);
+        }
+
+        /// <summary>画面上の位置が、手前にあるこのアプリの検索結果の上なら、ページの座標を返す</summary>
+        private PointF? Target(Point screen)
+        {
+            var v = _s._view;
+            if (v == null || !v.Visible || GetForegroundWindow() != _s._form.Handle) return null;
+            var local = v.PointToClient(screen);
+            if (!v.ClientRectangle.Contains(local)) return null;
+            var k = _s.Scale * (float)_s.Zoom;
+            return new PointF(local.X / k, local.Y / k);
+        }
+
+        private async Task Finish(Task<string?>? check, PointF down, PointF up)
+        {
+            var id = check == null ? null : await check;
+            if (id != null) { Program.Log("search desk-pick " + id); _s.PickFromVr(id); return; }
+            if (_s._view?.CoreWebView2 is not { } core) return;
+            _s._view.Focus(); // 押した欄に文字を打てるように
+            foreach (var (type, p) in new[] { ("mousePressed", down), ("mouseReleased", up) })
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent", JsonSerializer.Serialize(new
+                {
+                    type, x = p.X, y = p.Y, button = "left", buttons = type == "mousePressed" ? 1 : 0, clickCount = 1,
+                }));
+        }
     }
 }
