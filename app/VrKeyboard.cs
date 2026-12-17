@@ -89,7 +89,7 @@ internal sealed class VrKeyboard : IDisposable
         IsOpen = true;
         Place();
         Redraw();
-        _ov?.Show(true);
+        StartAnim(true);
     }
 
     public void Close()
@@ -97,7 +97,44 @@ internal sealed class VrKeyboard : IDisposable
         if (!IsOpen) return;
         IsOpen = false;
         Tag = null;
-        _ov?.Show(false);
+        StartAnim(false);
+    }
+
+    // ---- 開く/閉じるの動き: 下からふわっと浮き上がる/沈みながら消える ----
+    private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
+    private (bool open, double t0, double dur)? _anim;
+    public bool Animating => _anim != null;
+
+    private void StartAnim(bool open)
+    {
+        if (_ov == null) return;
+        _anim = (open, Clock.Elapsed.TotalSeconds, open ? 0.25 : 0.22);
+        if (open) { Look(0f); _ov.Show(true); }
+    }
+
+    /// <summary>入力のループから毎フレーム呼ぶ</summary>
+    public void StepAnim()
+    {
+        if (_anim is not { } a || _ov == null) return;
+        var t = (float)Math.Clamp((Clock.Elapsed.TotalSeconds - a.t0) / a.dur, 0, 1);
+        // k: 0=消えて少し下 / 1=いつもの場所
+        var k = a.open ? 1 - MathF.Pow(1 - t, 3) : 1 - t * t;
+        Look(k);
+        if (t >= 1)
+        {
+            _anim = null;
+            if (!a.open) { _ov.Show(false); Look(1f); }
+        }
+    }
+
+    private void Look(float k)
+    {
+        if (_ov == null) return;
+        _ov.SetAlpha(k);
+        _ov.SetWidth(WidthMeters * (0.96f + 0.04f * k));
+        // 板の面に沿って 4cm 下(手前の下)から上がってくる
+        var down = Vector3.Normalize(VrMath.AxisY(Transform)) * (-0.04f * (1 - k));
+        _ov.SetAbsolute(VrMath.WithPos(Transform, VrMath.Pos(Transform) + down));
     }
 
     // 頭(水平にした向き)から見たキーボードの置き場所。つかんで動かすと更新し、次に開いたときもそこに出す。
@@ -126,27 +163,7 @@ internal sealed class VrKeyboard : IDisposable
     public void SetTransform(HmdMatrix34_t m)
     {
         Transform = m;
-        _attachDev = uint.MaxValue;
         _ov?.SetAbsolute(m);
-    }
-
-    // つかんでいる間はコントローラーにくっつける(画面と同じ。SteamVR が毎フレーム動かすので滑らか)
-    private uint _attachDev = uint.MaxValue;
-    private HmdMatrix34_t _attachRel;
-    public bool Attached => _attachDev != uint.MaxValue;
-    public void AttachTo(uint device, HmdMatrix34_t devicePose)
-    {
-        _attachRel = VrMath.Mul(VrMath.InvRigid(devicePose), Transform);
-        _attachDev = device;
-        _ov?.SetDeviceRelative(device, _attachRel);
-    }
-    public void FollowAttached(HmdMatrix34_t devicePose)
-    {
-        if (Attached) Transform = VrMath.Mul(devicePose, _attachRel);
-    }
-    public void Detach()
-    {
-        if (Attached) SetTransform(Transform);
     }
 
     /// <summary>離したとき: 今の場所を頭からの位置として覚える</summary>

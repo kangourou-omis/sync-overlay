@@ -324,7 +324,7 @@ internal sealed class VrManager : IDisposable
         _screenOpen = open;
         if (!open) CloseKeyboard();
         if (open && _overlay.NeedsReplace(4f)) _overlay.PlaceInFront(_cfg);
-        _overlay.SetVisible(open && !_windowHidden);
+        _overlay.AnimateVisible(open && !_windowHidden);
         DrawChip();
         UI(() => { _lastStatus = ""; Tick(); });
     }
@@ -375,7 +375,8 @@ internal sealed class VrManager : IDisposable
         while (!_stopLoop)
         {
             // 画面を動かしている間は、ヘッドセットの表示1回ごとに更新する(ガクガクしないように)
-            if (_smoothOn && OpenVR.Overlay != null && OpenVR.Overlay.WaitFrameSync(30) == EVROverlayError.None) { }
+            var moving = (_screenFollow?.On ?? false) || (_kbFollow?.On ?? false) || (_overlay?.Animating ?? false) || (_kb?.Animating ?? false);
+            if (moving && OpenVR.Overlay != null && OpenVR.Overlay.WaitFrameSync(30) == EVROverlayError.None) { }
             else Thread.Sleep(12);
             var now = sw.Elapsed.TotalSeconds;
             var dt = (float)Math.Min(0.1, now - last);
@@ -480,7 +481,7 @@ internal sealed class VrManager : IDisposable
                     {
                         var mid = (hands[0].S.Origin + hands[1].S.Origin) / 2;
                         var dist = Vector3.Distance(hands[0].S.Origin, hands[1].S.Origin);
-                        _smoothOn = false; _smoothHand = null;
+                        if (_screenFollow != null) { _screenFollow.On = false; _screenFollow.Hand = null; }
                         if (!two.on)
                             two = (true, Math.Max(dist, 0.05f), _overlay.Width, mid, _overlay.Transform);
                         var scale = dist / two.dist;
@@ -498,11 +499,14 @@ internal sealed class VrManager : IDisposable
                             if (h.Grabbing)
                             {
                                 h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay.Transform);
-                                StartSmoothGrab(h);
+                                if (HandDevice(h, out _, out var sdp, predict: true)) ScreenFollow.Start(h, sdp, _overlay.Transform);
                             }
                     }
 
-                    if (_smoothOn) StepSmooth(dt);
+                    if (_screenFollow?.On == true) _screenFollow.Step(dt);
+                    if (_kbFollow?.On == true) { if (_kb is { IsOpen: true }) _kbFollow.Step(dt); else _kbFollow.On = false; }
+                    _overlay.StepAnim();
+                    _kb?.StepAnim();
 
                     // チップ: 指しているときは明るくする。時計は分が変わったら描き直す
                     var chipHover = hands.Any(x => x.Target == 2);
@@ -542,35 +546,48 @@ internal sealed class VrManager : IDisposable
     // 画面は手が示す位置(目標)へ毎フレーム少しずつ近づく。手の小さな震えは吸収され、大きく動かすと滑らかに付いてくる。
     // 手首をひねっても傾かないよう、画面は常に水平に保つ。離したら最後の目標までそのまま着地する。
     private const float SmoothTau = 0.09f;   // 追いかけの速さ(秒)。大きいほどふんわり
-    private bool _smoothOn;
-    private Hand? _smoothHand;
-    private HmdMatrix34_t _smoothRel, _smoothTarget;
-    private Vector3 _smoothPos;
-    private Quaternion _smoothRot;
-
-    private void StartSmoothGrab(Hand h)
+    /// <summary>つかんだ物(画面・キーボード)を、手が示す位置へふんわり追いかけさせる</summary>
+    private sealed class Follow
     {
-        if (_overlay == null || !HandDevice(h, out _, out var dp, predict: true)) { _smoothHand = null; return; }
-        _smoothRel = VrMath.Mul(VrMath.InvRigid(dp), _overlay.Transform);
-        _smoothTarget = Upright(_overlay.Transform);
-        if (!_smoothOn) { _smoothPos = VrMath.Pos(_overlay.Transform); _smoothRot = ToQuat(_overlay.Transform); }
-        _smoothHand = h;
-        _smoothOn = true;
+        public bool On;
+        public Hand? Hand;           // つかんでいる手(null = 離して着地中)
+        public HmdMatrix34_t Rel, Target;
+        public Vector3 Pos;
+        public Quaternion Rot;
+        public Action? Landed;       // 離した後、着地し終わったとき
+        private readonly Action<HmdMatrix34_t> _set;
+        public Follow(Action<HmdMatrix34_t> set) { _set = set; }
+
+        public void Start(Hand h, HmdMatrix34_t devicePose, HmdMatrix34_t current)
+        {
+            Rel = VrMath.Mul(VrMath.InvRigid(devicePose), current);
+            Target = Upright(current);
+            if (!On) { Pos = VrMath.Pos(current); Rot = ToQuat(current); }
+            Hand = h;
+            On = true;
+        }
+
+        public void Aim(HmdMatrix34_t devicePose) => Target = Upright(VrMath.Mul(devicePose, Rel));
+
+        public void Step(float dt)
+        {
+            var k = 1f - MathF.Exp(-Math.Max(dt, 0.001f) / SmoothTau);
+            var tp = VrMath.Pos(Target);
+            var tq = ToQuat(Target);
+            Pos = Vector3.Lerp(Pos, tp, k);
+            Rot = Quaternion.Normalize(Quaternion.Slerp(Rot, tq, k));
+            _set(FromQuat(Rot, Pos));
+            if (Hand == null && Vector3.Distance(Pos, tp) < 0.001f && MathF.Abs(Quaternion.Dot(Rot, tq)) > 0.99999f)
+            {
+                On = false;
+                Landed?.Invoke();
+            }
+        }
     }
 
-    private void StepSmooth(float dt)
-    {
-        if (_overlay == null) { _smoothOn = false; return; }
-        var k = 1f - MathF.Exp(-Math.Max(dt, 0.001f) / SmoothTau);
-        var tp = VrMath.Pos(_smoothTarget);
-        var tq = ToQuat(_smoothTarget);
-        _smoothPos = Vector3.Lerp(_smoothPos, tp, k);
-        _smoothRot = Quaternion.Normalize(Quaternion.Slerp(_smoothRot, tq, k));
-        _overlay.SetTransform(FromQuat(_smoothRot, _smoothPos));
-        // 離した後、目標にほぼ着いたら終わり
-        if (_smoothHand == null && Vector3.Distance(_smoothPos, tp) < 0.001f && MathF.Abs(Quaternion.Dot(_smoothRot, tq)) > 0.99999f)
-            _smoothOn = false;
-    }
+    private Follow? _screenFollow, _kbFollow;
+    private Follow ScreenFollow => _screenFollow ??= new Follow(t => _overlay?.SetTransform(t));
+    private Follow KbFollow => _kbFollow ??= new Follow(t => _kb?.SetTransform(t)) { Landed = () => _kb?.RememberPlacement() };
 
     /// <summary>画面の向きから「ひねり(横の傾き)」を除く: 正面の向きはそのままで、上下はいつも世界の上下に合わせる</summary>
     private static HmdMatrix34_t Upright(HmdMatrix34_t m)
@@ -647,7 +664,7 @@ internal sealed class VrManager : IDisposable
         {
             h.GrabbingKb = true;
             h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _kb.Transform);
-            if (HandDevice(h, out var dev, out var dp)) _kb.AttachTo(dev, dp);
+            if (HandDevice(h, out _, out var kdp, predict: true)) KbFollow.Start(h, kdp, _kb.Transform);
             active = h;
         }
         if (h.GrabbingKb)
@@ -655,12 +672,13 @@ internal sealed class VrManager : IDisposable
             if (!h.S.Grab || _kb is not { IsOpen: true })
             {
                 h.GrabbingKb = false;
-                _kb?.Detach();
-                _kb?.RememberPlacement();
+                // 離した: 着地し終わったら場所を覚える(KbFollow.Landed)。キーボードが閉じたならその場で覚える
+                if (_kbFollow is { On: true } kf && kf.Hand == h && _kb is { IsOpen: true }) kf.Hand = null;
+                else _kb?.RememberPlacement();
             }
             else
             {
-                if (_kb.Attached) { if (HandDevice(h, out _, out var dp2)) _kb.FollowAttached(dp2); }
+                if (_kbFollow is { On: true } kf && kf.Hand == h) { if (HandDevice(h, out _, out var kdp2, predict: true)) kf.Aim(kdp2); }
                 else _kb.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
                 return;
             }
@@ -671,17 +689,17 @@ internal sealed class VrManager : IDisposable
         {
             h.Grabbing = true;
             h.GrabOffset = VrMath.Mul(VrMath.InvRigid(h.S.Pose), _overlay!.Transform);
-            if (!other.Grabbing) StartSmoothGrab(h);
+            if (!other.Grabbing && HandDevice(h, out _, out var gdp, predict: true)) ScreenFollow.Start(h, gdp, _overlay.Transform);
             active = h;
         }
         if (h.Grabbing)
         {
-            if (grabUp || !h.S.Grab) { h.Grabbing = false; _smoothHand = null; } // 離した: 最後の目標までふんわり着地
+            if (grabUp || !h.S.Grab) { h.Grabbing = false; if (_screenFollow?.Hand == h) _screenFollow.Hand = null; } // 離した: 最後の目標までふんわり着地
             else
             {
                 if (!other.Grabbing)
                 {
-                    if (_smoothHand == h) { if (HandDevice(h, out _, out var dp2, predict: true)) _smoothTarget = Upright(VrMath.Mul(dp2, _smoothRel)); }
+                    if (_screenFollow is { On: true } f && f.Hand == h) { if (HandDevice(h, out _, out var dp2, predict: true)) f.Aim(dp2); }
                     else _overlay!.SetTransform(VrMath.Mul(h.S.Pose, h.GrabOffset));
                 }
                 return;

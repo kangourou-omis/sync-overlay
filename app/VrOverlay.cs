@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Vortice.Direct3D11;
@@ -59,39 +60,14 @@ internal sealed class VrOverlay : IDisposable
     public void SetWidth(float w)
     {
         Width = Math.Clamp(w, 0.5f, 4f);
-        OpenVR.Overlay.SetOverlayWidthInMeters(_handle, Width);
+        OpenVR.Overlay.SetOverlayWidthInMeters(_handle, Width * (_anim != null ? _scale : 1f));
     }
 
     public void SetTransform(HmdMatrix34_t t)
     {
         Transform = t;
         Placed = true;
-        _attachDev = uint.MaxValue;
         OpenVR.Overlay.SetOverlayTransformAbsolute(_handle, ETrackingUniverseOrigin.TrackingUniverseStanding, ref t);
-    }
-
-    // つかんでいる間はコントローラーにくっつける: 位置は SteamVR が毎フレーム更新するので、動かしてもガクガクしない
-    private uint _attachDev = uint.MaxValue;
-    private HmdMatrix34_t _attachRel;
-    public bool Attached => _attachDev != uint.MaxValue;
-
-    public void AttachTo(uint device, HmdMatrix34_t devicePose)
-    {
-        _attachRel = VrMath.Mul(VrMath.InvRigid(devicePose), Transform);
-        _attachDev = device;
-        OpenVR.Overlay.SetOverlayTransformTrackedDeviceRelative(_handle, device, ref _attachRel);
-    }
-
-    /// <summary>くっつけている間: 当たり判定のために今の位置を計算しておく(表示は SteamVR 任せ)</summary>
-    public void FollowAttached(HmdMatrix34_t devicePose)
-    {
-        if (Attached) Transform = VrMath.Mul(devicePose, _attachRel);
-    }
-
-    /// <summary>離した: 今の位置にそのまま置く</summary>
-    public void Detach()
-    {
-        if (Attached) SetTransform(Transform);
     }
 
     public static bool HeadPose(out HmdMatrix34_t m)
@@ -141,8 +117,63 @@ internal sealed class VrOverlay : IDisposable
 
     public void SetVisible(bool v)
     {
+        _anim = null; ApplyLook(1f, 1f);
         Visible = v;
         if (v) OpenVR.Overlay.ShowOverlay(_handle); else OpenVR.Overlay.HideOverlay(_handle);
+    }
+
+    // ---- 開く/閉じるの動き: その場でふわっと ----
+    // 開く: 少し小さく透けた状態(92%・透明)から 0.25秒で元へ。閉じる: 0.2秒で 94%・透明になってから隠す
+    private static readonly Stopwatch Clock = Stopwatch.StartNew();
+    private (bool open, double t0, double dur, float a0, float s0)? _anim;
+    private float _alpha = 1f, _scale = 1f;
+    public bool Animating => _anim != null;
+
+    public void AnimateVisible(bool v)
+    {
+        if (v == Visible && _anim == null) return;
+        if (v)
+        {
+            if (!Visible && _anim == null) { _alpha = 0f; _scale = 0.92f; }
+            Visible = true;
+            ApplyLook(_alpha, _scale);
+            OpenVR.Overlay.ShowOverlay(_handle);
+            _anim = (true, Clock.Elapsed.TotalSeconds, 0.25, _alpha, _scale);
+        }
+        else
+        {
+            Visible = false; // 当たり判定はすぐ外す(見た目だけ消えていく)
+            _anim = (false, Clock.Elapsed.TotalSeconds, 0.20, _alpha, _scale);
+        }
+    }
+
+    /// <summary>入力のループから毎フレーム呼ぶ</summary>
+    public void StepAnim()
+    {
+        if (_anim is not { } a) return;
+        var t = (float)Math.Clamp((Clock.Elapsed.TotalSeconds - a.t0) / a.dur, 0, 1);
+        if (a.open)
+        {
+            var e = 1 - MathF.Pow(1 - t, 3); // だんだんゆっくり
+            ApplyLook(a.a0 + (1 - a.a0) * e, a.s0 + (1 - a.s0) * e);
+        }
+        else
+        {
+            var e = t * t; // だんだん速く
+            ApplyLook(a.a0 * (1 - e), a.s0 + (0.94f - a.s0) * e);
+        }
+        if (t >= 1)
+        {
+            _anim = null;
+            if (!a.open) { OpenVR.Overlay.HideOverlay(_handle); ApplyLook(1f, 1f); _alpha = 0f; _scale = 0.92f; }
+        }
+    }
+
+    private void ApplyLook(float alpha, float scale)
+    {
+        _alpha = alpha; _scale = scale;
+        OpenVR.Overlay.SetOverlayAlpha(_handle, Math.Clamp(alpha, 0f, 1f));
+        OpenVR.Overlay.SetOverlayWidthInMeters(_handle, Width * scale);
     }
 
     /// <summary>キャプチャした画面のうち、crop の範囲(ウィンドウの中身)だけを送る。</summary>
