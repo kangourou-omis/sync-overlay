@@ -337,8 +337,17 @@
     const l = mylists.selected();
     if (!l) return;
     const btn = SO.motion.pressed();
-    if (mylists.addItems(l.id, videoIds)) { if (btn) SO.motion.burst(btn); else ui.toast(`マイリスト「${l.name}」に保存しました`, null, 2500); }
-    else ui.toast(`マイリスト「${l.name}」に登録済みです`, null, 2500);
+    if (mylists.addItems(l.id, videoIds)) {
+      if (btn?.classList.contains("mlBtn")) { btn.classList.add("saved"); SO.motion.burst(btn, SO.motion.starLabel("保存済み")); }
+      else ui.toast(`マイリスト「${l.name}」に保存しました`, null, 2500);
+      // 同じ動画のほかの行のボタンも「保存済み」に
+      document.querySelectorAll(".mlBtn:not(.saved)").forEach((b) => {
+        if (videoIds.includes(b.dataset.vid)) { b.classList.add("saved"); b.replaceChildren(...SO.motion.starLabel("保存済み")); }
+      });
+    } else {
+      if (btn) SO.motion.nudge(btn);
+      ui.toast(`マイリスト「${l.name}」に登録済みです`, null, 2500);
+    }
   }
   async function addToMylistFromInput(input) {
     const v = SO.parseYouTube(input.value);
@@ -420,7 +429,7 @@
       by: (i === 0 && s?.videoId === it.videoId && !s.idle ? "再生中・" : "") + it.by,
       buttons: [
         el("button", { disabled: !R.can("add"), onclick: () => R.send({ t: "add", items: [{ videoId: it.videoId, title: it.title }], where: "end" }) }, "＋ 再生リスト"),
-        el("button", { onclick: () => saveToMylist([it.videoId]) }, "☆ マイリスト"),
+        SO.mylistButton(it.videoId),
       ],
     }));
     $("tab-history").replaceChildren(...(rows.length ? rows : [el("div", { class: "empty-note" }, "まだ履歴はありません")]));
@@ -436,6 +445,12 @@
   SO.renderMylist = renderMylist;
   SO.itemRow = itemRow;
   SO.saveToMylist = saveToMylist;
+  // 「☆ マイリスト」ボタン(選んでいるマイリストに入っていれば「★ 保存済み」)
+  SO.mylistButton = (videoId) => {
+    const l = mylists.selected(), saved = !!l && mylists.has(l.id, videoId);
+    return el("button", { class: "mlBtn" + (saved ? " saved" : ""), "data-vid": videoId, onclick: () => saveToMylist([videoId]) },
+      ...(saved ? SO.motion.starLabel("保存済み") : ["☆ マイリスト"]));
+  };
   let metaTimer = null;
   meta.onChange(() => { clearTimeout(metaTimer); metaTimer = setTimeout(renderAll, 200); });
   renderAll();

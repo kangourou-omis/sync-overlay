@@ -194,7 +194,7 @@
       } }, "記録を消す") : null);
     const rows = list.map((w) => SO.itemRow(w.videoId, w.title, {
       by: `${fmtWhen(w.at)}・部屋 ${w.room}`,
-      buttons: [el("button", { onclick: () => SO.saveToMylist([w.videoId]) }, "☆ マイリスト")],
+      buttons: [SO.mylistButton(w.videoId)],
     }));
     $("h-watched").replaceChildren(tools, ...(rows.length ? rows : [el("div", { class: "empty-note" }, "部屋で見た動画がここに残ります")]));
   }

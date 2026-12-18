@@ -145,13 +145,14 @@
   }
 
   // ---- 一時的に表示を変える(コピーしました・保存しました)。ms 後に元へ戻す ----
-  function flash(btn, nodes, ms = 2000, rgb = MINT) {
+  // after を渡すと、元に戻す代わりに after の表示にする(保存した → 保存済み)
+  function flash(btn, nodes, ms = 2000, rgb = MINT, after = null) {
     if (!btn) return;
     if (!btn._orig) btn._orig = [...btn.childNodes];
     clearTimeout(btn._flashT);
     btn.replaceChildren(...nodes);
     btn.classList.add("flashed");
-    btn._flashT = setTimeout(() => { btn.replaceChildren(...btn._orig); btn._orig = null; btn.classList.remove("flashed"); }, ms);
+    btn._flashT = setTimeout(() => { btn.replaceChildren(...(after || btn._orig)); btn._orig = null; btn.classList.remove("flashed"); }, ms);
     if (still()) return;
     btn.animate([{ scale: ".92" }, { scale: "1" }], PRESS);
     btn.firstElementChild?.animate([{ scale: "0", rotate: "-45deg" }, { scale: "1", rotate: "0deg" }], POP);
@@ -172,11 +173,10 @@
   }
 
   // ---- マイリストに保存: 光の粒がはじける ----
-  function burst(btn) {
+  const starLabel = (text) => { const s = document.createElement("span"); s.className = "star"; s.textContent = "★"; return [s, document.createTextNode(" " + text)]; };
+  function burst(btn, after = null) {
     if (!btn) return;
-    const star = document.createElement("span");
-    star.className = "star"; star.textContent = "★";
-    flash(btn, [star, document.createTextNode(" 保存しました")], 1800, "255,210,122");
+    flash(btn, starLabel("保存しました"), 1800, "255,210,122", after);
     if (still()) return;
     const r = btn.getBoundingClientRect();
     const colors = ["#FFD27A", "#C9BCFF", "#8FE3C8"];
@@ -191,6 +191,12 @@
         { translate: `${Math.cos(a) * 26}px ${Math.sin(a) * 26}px`, scale: "0", opacity: 0 },
       ], { duration: 700, delay: i * 15, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }).finished.finally(() => sp.remove());
     }
+  }
+
+  // ---- もう済んでいる(保存済みをもう一度押した): 小さく首を振る ----
+  function nudge(el) {
+    if (still() || !el) return;
+    el.animate([{ translate: "0 0" }, { translate: "-5px 0" }, { translate: "4px 0" }, { translate: "-2px 0" }, { translate: "0 0" }], { duration: 360, easing: "ease-out" });
   }
 
   // ---- 招待が届いた: ベルが揺れて、お知らせがほんのり光る ----
@@ -212,7 +218,7 @@
     return r;
   }
 
-  SO.motion = { swap, appear, stagger, iconSwap, pop, flash, copied, burst, ring, dotRing, pressed };
+  SO.motion = { swap, appear, stagger, iconSwap, pop, flash, copied, burst, nudge, ring, dotRing, pressed, starLabel };
 
   addEventListener("DOMContentLoaded", () => {
     for (const id of ["homeTabs", "tabs"]) pillTabs(document.getElementById(id));
