@@ -338,7 +338,7 @@
     if (!l) return;
     const btn = SO.motion.pressed();
     if (mylists.addItems(l.id, videoIds)) {
-      if (btn?.classList.contains("mlBtn")) { btn.classList.add("saved"); SO.motion.burst(btn, SO.motion.starLabel("保存済み")); }
+      if (btn?.classList.contains("mlBtn")) { btn.classList.add("saved"); SO.motion.saved(btn); }
       else ui.toast(`マイリスト「${l.name}」に保存しました`, null, 2500);
       // 同じ動画のほかの行のボタンも「保存済み」に
       document.querySelectorAll(".mlBtn:not(.saved)").forEach((b) => {

@@ -193,7 +193,7 @@
         if (await ui.confirm("見た動画の記録をすべて消しますか？", "消す", true)) SO.watchlog.clear();
       } }, "記録を消す") : null);
     const rows = list.map((w) => SO.itemRow(w.videoId, w.title, {
-      by: `${fmtWhen(w.at)}・部屋 ${w.room}`,
+      by: fmtWhen(w.at), // 部屋コードは出さない(部屋は誰もいなくなると消えるので、後から見ても使えない)
       buttons: [SO.mylistButton(w.videoId)],
     }));
     $("h-watched").replaceChildren(tools, ...(rows.length ? rows : [el("div", { class: "empty-note" }, "部屋で見た動画がここに残ります")]));

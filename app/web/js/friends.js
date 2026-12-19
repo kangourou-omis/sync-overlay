@@ -73,7 +73,7 @@
 
   function onInvite(m) {
     if (inRoom() && R.code === m.room) return; // もうその部屋にいる
-    ui.toast(`${m.name} さんが部屋 ${m.room} に招待しています`, {
+    ui.toast(`${m.name} さんが部屋に招待しています`, {
       label: "入る",
       onClick: async () => {
         if (inRoom()) {

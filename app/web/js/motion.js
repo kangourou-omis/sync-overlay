@@ -1,18 +1,17 @@
-// 画面の動き(「ふわっと光る」で揃える)。2026-12-17 ユーザーとサンプルで決定:
-//  ・ホーム⇔部屋: 今の画面が少し奥へ沈んで消え、次の画面が手前からほんのり光りながら現れる
-//  ・タブ: ライラックの丸が押したタブへ滑って移動し、着いたところで少し光る。中身は上から順に浮かび上がる
-//  ・ボタン: 押した瞬間、周りがほんのり光って消える
+// 画面の動き。
+//  2026-12-17 「ふわっと光る」で決定 → 2026-12-19 ユーザー「AIっぽい、人間みを」→ 比較サンプルで「手ざわり」に決定:
+//  ・光らせない、光の粒も出さない(画面の切り替えだけは前に決めた動きのまま)
+//  ・物の重さと「ため」: 押すと沈む、動く前に一瞬だけ逆へ、止まるときに少しつぶれる
+//  ・毎回ほんの少しだけ違う(角度・強さ・間合いに小さな揺らぎ)
 // prefers-reduced-motion のときは動かさない。
 (() => {
   const SO = (window.SO ||= {});
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const still = () => reduce.matches;
-  const EASE = "cubic-bezier(.2,.8,.2,1)", IN = "cubic-bezier(.5,0,.75,.2)";
-  const GLOW = "201,188,255"; // --accent
-  const MINT = "143,227,200"; // --ok
+  const EASE = "cubic-bezier(.2,.8,.2,1)", IN = "cubic-bezier(.5,0,.75,.2)", SETTLE = "cubic-bezier(.3,.9,.3,1)";
+  const jit = (n) => (Math.random() * 2 - 1) * n; // 人の手の揺らぎ
 
-  // ---- バネ(2026-12-18 試作ページで決定: ui-moments の見本を Motion のバネで動かしたもの) ----
-  // 質量1・stiffness・damping のバネを計算して CSS の linear() にする(ライブラリなしで同じ動き)
+  // 質量1・stiffness・damping のバネを計算して CSS の linear() にする
   function spring(stiffness, damping) {
     let x = 0, v = 0, t = 0;
     const dt = 1 / 240, pts = [];
@@ -26,16 +25,10 @@
     out.push("1");
     return { easing: `linear(${out.join(",")})`, duration: Math.round(t * 1000) };
   }
-  const PRESS = spring(520, 14), ICON = spring(380, 18), KNOB = spring(500, 22), PILL = spring(380, 24), POP = spring(420, 16);
-  document.documentElement.style.setProperty("--knob-ease", KNOB.easing);
-  document.documentElement.style.setProperty("--knob-dur", KNOB.duration + "ms");
-  const glow = (el, rgb, size = 22, ms = 700, delay = 0) => el.animate([
-    { boxShadow: `0 0 0 0 rgba(${rgb},0)` },
-    { boxShadow: `0 0 ${size}px ${Math.round(size / 5)}px rgba(${rgb},.5)`, offset: 0.35 },
-    { boxShadow: `0 0 0 0 rgba(${rgb},0)` },
-  ], { duration: ms, delay, easing: "ease-out" });
+  // 指を離したときの戻り。毎回どれか1つ(少しずつ違う)
+  const RELEASE = [spring(700, 26), spring(700, 30), spring(700, 34)];
 
-  // ---- 画面の切り替え ----
+  // ---- 画面の切り替え(2026-12-17 決定のまま) ----
   let gen = 0;
   function appear(el) {
     if (still()) return;
@@ -43,7 +36,6 @@
       { opacity: 0, transform: "scale(1.03)", filter: "brightness(1.25)" },
       { opacity: 1, transform: "none", filter: "none" },
     ], { duration: 280, easing: EASE });
-    // 画面の真ん中からほんのり光が広がって消える
     const b = document.createElement("div");
     b.className = "bloom";
     document.body.append(b);
@@ -64,7 +56,7 @@
       }).catch(() => {});
   }
 
-  // ---- タブ: 滑って移動する丸 ----
+  // ---- タブ: 丸が一瞬ためてから移動し、着いて止まる ----
   function pillTabs(bar) {
     if (!bar || bar.querySelector(".tabPill")) return;
     const pill = document.createElement("i");
@@ -79,12 +71,12 @@
       const from = { left: pill.style.left, top: pill.style.top, width: pill.style.width, height: pill.style.height };
       Object.assign(pill.style, to, { opacity: "1" });
       if (anim && shown && shown !== t && !still()) {
-        pill.animate([from, to], PILL); // バネで少し行き過ぎて戻る
+        const l0 = parseFloat(from.left) || 0, l1 = t.offsetLeft, dir = Math.sign(l1 - l0) || 1;
         pill.animate([
-          { boxShadow: `0 0 0 0 rgba(${GLOW},0)` },
-          { boxShadow: `0 0 0 4px rgba(${GLOW},.28), 0 0 18px 4px rgba(${GLOW},.35)`, offset: 0.6 },
-          { boxShadow: `0 0 0 8px rgba(${GLOW},0), 0 0 26px 8px rgba(${GLOW},0)` },
-        ], { duration: 620, delay: 120, easing: "ease-out" });
+          { ...from, scale: "1", easing: "ease-out" },
+          { ...from, left: l0 - dir * 3 + "px", scale: ".96 1", offset: 0.2, easing: SETTLE }, // ため
+          { ...to, scale: "1" },
+        ], { duration: 300 + Math.min(160, Math.abs(l1 - l0) / 100 * 40) });
       }
       shown = t;
     };
@@ -104,59 +96,94 @@
   }
   function stagger(box) {
     if (still()) return;
-    // 中身を描き直す処理が終わってから(同じタイミングで並べ替えられるため)
     requestAnimationFrame(() => {
       const items = [...box.children].filter((c) => c.offsetParent !== null).slice(0, 12);
       items.forEach((el, k) => el.animate([
         { opacity: 0, transform: "translateY(10px)" },
         { opacity: 1, transform: "none" },
-      ], { duration: 280, delay: k * 45, easing: EASE, fill: "backwards" }));
+      ], { duration: 280, delay: k * 45 + jit(8), easing: EASE, fill: "backwards" }));
     });
   }
 
-  // ---- ボタン: 押した瞬間バネで少し沈んで戻り、ほんのり光る ----
-  let lastPress = null, lastPressAt = 0;
+  // ---- ボタン: 押すと沈み、離すと戻る(光らない) ----
+  let lastPress = null, lastPressAt = 0, held = null;
   document.addEventListener("pointerdown", (e) => {
     const b = e.target.closest?.("button");
     if (b) { lastPress = b; lastPressAt = Date.now(); }
-    if (still()) return;
-    if (!b || b.disabled) return;
-    if (!b.closest(".hasPill")) b.animate([{ scale: ".94" }, { scale: "1" }], PRESS);
-    b.animate([
-      { boxShadow: `0 0 0 0 rgba(${GLOW},0)` },
-      { boxShadow: `0 0 0 5px rgba(${GLOW},.32), 0 0 22px 5px rgba(${GLOW},.32)`, offset: 0.3 },
-      { boxShadow: `0 0 0 10px rgba(${GLOW},0), 0 0 30px 10px rgba(${GLOW},0)` },
-    ], { duration: 420, easing: "ease-out" });
+    if (still() || !b || b.disabled || b.closest(".hasPill")) return;
+    held = b;
+    b._sink?.cancel();
+    b._sink = b.animate([{ translate: "0 0", filter: "brightness(1)" }, { translate: "0 2px", filter: "brightness(.92)" }],
+      { duration: 60, easing: "ease-out", fill: "forwards" });
   }, true);
+  const release = () => {
+    const b = held; held = null;
+    if (!b?._sink) return;
+    b._sink.cancel(); b._sink = null;
+    b.animate([{ translate: "0 2px", filter: "brightness(.92)" }, { translate: "0 0", filter: "brightness(1)" }],
+      RELEASE[Math.floor(Math.random() * RELEASE.length)]);
+  };
+  document.addEventListener("pointerup", release, true);
+  document.addEventListener("pointercancel", release, true);
 
-  // いま押されたボタン(クリックの処理から、どのボタンを光らせるか知るため)
+  // ---- スイッチ: 一瞬逆へためて進み、端で少しつぶれる ----
+  document.addEventListener("change", (e) => {
+    const s = e.target;
+    if (still() || !s.matches?.("input.switch")) return;
+    const on = s.checked;
+    const [a, back, b] = on ? ["0 0", "-2px 0", "18px 0"] : ["18px 0", "20px 0", "0 0"];
+    s.animate([
+      { translate: a, easing: "ease-out" },
+      { translate: back, offset: 0.18, easing: SETTLE },
+      { translate: b },
+    ], { duration: 260, pseudoElement: "::before" });
+    s.animate([
+      { scale: "1 1" }, { scale: "1 1", offset: 0.6 }, { scale: ".86 1.08", offset: 0.75 }, { scale: "1 1" },
+    ], { duration: 360, pseudoElement: "::before" });
+  });
+
+  // いま押されたボタン(クリックの処理から、どのボタンを動かすか知るため)
   const pressed = () => (Date.now() - lastPressAt < 1500 && lastPress?.isConnected ? lastPress : null);
 
-  // ---- 再生 ⇄ 一時停止: アイコンが回りながら入れ替わる ----
+  // ---- 再生 ⇄ 一時停止: アイコンが軽く押し込まれて入れ替わる ----
   function iconSwap(svg) {
     if (still() || !svg) return;
-    svg.animate([{ rotate: "-90deg", scale: ".4", opacity: 0 }, { rotate: "0deg", scale: "1", opacity: 1 }], ICON);
+    svg.animate([
+      { scale: ".6", rotate: `${jit(8)}deg`, opacity: 0.4, easing: "ease-out" },
+      { scale: "1.06", rotate: "0deg", opacity: 1, offset: 0.65, easing: SETTLE },
+      { scale: "1", rotate: "0deg", opacity: 1 },
+    ], { duration: 240 });
   }
 
-  // ---- 弾んで現れる(バッジ・参加者のアイコン) ----
+  // ---- 現れる(バッジ・参加者のアイコン): 少し上から落ちて、着地で少しつぶれる ----
   function pop(el, delay = 0) {
     if (still() || !el) return;
-    el.animate([{ scale: "0", opacity: 0, translate: "0 10px" }, { scale: "1", opacity: 1, translate: "0 0" }], { ...POP, delay, fill: "backwards" });
+    el.animate([
+      { translate: "0 -10px", scale: ".7", opacity: 0, easing: "cubic-bezier(.5,0,.9,.5)" },
+      { translate: "0 0", scale: "1.06 .94", opacity: 1, offset: 0.6, easing: SETTLE },
+      { translate: "0 0", scale: "1", opacity: 1 },
+    ], { duration: 340 + jit(30), delay: Math.max(0, delay + jit(25)), fill: "backwards" });
   }
 
-  // ---- 一時的に表示を変える(コピーしました・保存しました)。ms 後に元へ戻す ----
-  // after を渡すと、元に戻す代わりに after の表示にする(保存した → 保存済み)
-  function flash(btn, nodes, ms = 2000, rgb = MINT, after = null) {
+  // ---- ハンコを押すように入る(保存の★・コピーのチェック) ----
+  function stamp(el) {
+    if (still() || !el) return;
+    el.animate([
+      { scale: "1.9", rotate: `${-14 + jit(6)}deg`, opacity: 0, easing: "ease-in" },
+      { scale: ".92", rotate: `${3 + jit(2)}deg`, opacity: 1, offset: 0.6, easing: "ease-out" },
+      { scale: "1", rotate: "0deg", opacity: 1 },
+    ], { duration: 320 });
+  }
+  const wobble = (btn) => { if (!still()) btn.animate([{ rotate: "0deg" }, { rotate: `${jit(1.5)}deg` }, { rotate: "0deg" }], { duration: 250 }); };
+
+  // ---- 一時的に表示を変える(コピー済み)。ms 後に元へ戻す。after を渡すと元の代わりにそれを出す ----
+  function flash(btn, nodes, ms = 2000, after = null) {
     if (!btn) return;
     if (!btn._orig) btn._orig = [...btn.childNodes];
     clearTimeout(btn._flashT);
     btn.replaceChildren(...nodes);
     btn.classList.add("flashed");
     btn._flashT = setTimeout(() => { btn.replaceChildren(...(after || btn._orig)); btn._orig = null; btn.classList.remove("flashed"); }, ms);
-    if (still()) return;
-    btn.animate([{ scale: ".92" }, { scale: "1" }], PRESS);
-    btn.firstElementChild?.animate([{ scale: "0", rotate: "-45deg" }, { scale: "1", rotate: "0deg" }], POP);
-    glow(btn, rgb, 22, 800);
   }
   const svgIcon = (d) => {
     const ns = "http://www.w3.org/2000/svg";
@@ -168,46 +195,41 @@
   const CHECK = "M5 12.5l4.5 4.5L19 7.5";
   function copied(btn) {
     if (!btn) return;
+    const check = svgIcon(CHECK);
     const label = btn.classList.contains("icon") ? [] : [document.createTextNode("コピー済み")];
-    flash(btn, [svgIcon(CHECK), ...label]);
+    flash(btn, [check, ...label]);
+    stamp(check); wobble(btn);
   }
 
-  // ---- マイリストに保存: 光の粒がはじける ----
+  // ---- マイリストに保存: ★がハンコのように入って「保存済み」になる ----
   const starLabel = (text) => { const s = document.createElement("span"); s.className = "star"; s.textContent = "★"; return [s, document.createTextNode(" " + text)]; };
-  function burst(btn, after = null) {
+  function saved(btn) {
     if (!btn) return;
-    flash(btn, starLabel("保存しました"), 1800, "255,210,122", after);
-    if (still()) return;
-    const r = btn.getBoundingClientRect();
-    const colors = ["#FFD27A", "#C9BCFF", "#8FE3C8"];
-    for (let i = 0; i < 8; i++) {
-      const sp = document.createElement("i");
-      sp.className = "spark";
-      sp.style.left = r.left + 14 + "px"; sp.style.top = r.top + r.height / 2 + "px"; sp.style.background = colors[i % 3];
-      document.body.append(sp);
-      const a = (i / 8) * Math.PI * 2;
-      sp.animate([
-        { translate: "0 0", scale: "1.2", opacity: 1 },
-        { translate: `${Math.cos(a) * 26}px ${Math.sin(a) * 26}px`, scale: "0", opacity: 0 },
-      ], { duration: 700, delay: i * 15, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }).finished.finally(() => sp.remove());
-    }
+    clearTimeout(btn._flashT); btn._orig = null; btn.classList.remove("flashed");
+    btn.replaceChildren(...starLabel("保存済み"));
+    stamp(btn.firstChild); wobble(btn);
   }
 
-  // ---- もう済んでいる(保存済みをもう一度押した): 小さく首を振る ----
-  function nudge(el) {
-    if (still() || !el) return;
-    el.animate([{ translate: "0 0" }, { translate: "-5px 0" }, { translate: "4px 0" }, { translate: "-2px 0" }, { translate: "0 0" }], { duration: 360, easing: "ease-out" });
+  // ---- もう済んでいる(保存済みをもう一度押した): ★が軽く沈む ----
+  function nudge(btn) {
+    if (still() || !btn) return;
+    const star = btn.querySelector(".star") || btn;
+    star.animate([{ scale: "1", translate: "0 0" }, { scale: ".8", translate: "0 2px" }, { scale: "1", translate: "0 0" }], { duration: 200, easing: "ease-out" });
   }
 
-  // ---- 招待が届いた: ベルが揺れて、お知らせがほんのり光る ----
+  // ---- 招待が届いた: お知らせが下から上がって少し行き過ぎ、ベルが小さく揺れる ----
   function ring(box) {
     if (!box) return;
     const bell = svgIcon("M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0");
     bell.classList.add("bell");
     box.prepend(bell);
     if (still()) return;
-    bell.animate([{ rotate: "0deg" }, { rotate: "-22deg" }, { rotate: "18deg" }, { rotate: "-12deg" }, { rotate: "7deg" }, { rotate: "-3deg" }, { rotate: "0deg" }], { duration: 800, delay: 150, easing: "ease-out" });
-    glow(box, GLOW, 28, 900, 100);
+    box.animate([
+      { translate: "0 14px", opacity: 0, easing: "ease-out" },
+      { translate: "0 -2px", opacity: 1, offset: 0.7, easing: SETTLE },
+      { translate: "0 0", opacity: 1 },
+    ], { duration: 340 });
+    bell.animate([{ rotate: "0deg" }, { rotate: `${-12 + jit(3)}deg` }, { rotate: "8deg" }, { rotate: "0deg" }], { duration: 450, delay: 200, easing: "ease-out" });
   }
 
   // ---- 読み込み中: 光の粒が順に回る ----
@@ -218,7 +240,7 @@
     return r;
   }
 
-  SO.motion = { swap, appear, stagger, iconSwap, pop, flash, copied, burst, nudge, ring, dotRing, pressed, starLabel };
+  SO.motion = { swap, appear, stagger, iconSwap, pop, flash, copied, saved, nudge, ring, dotRing, pressed, starLabel };
 
   addEventListener("DOMContentLoaded", () => {
     for (const id of ["homeTabs", "tabs"]) pillTabs(document.getElementById(id));
