@@ -99,6 +99,8 @@ internal sealed class SearchView
         };
         core.NavigationStarting += (_, e) =>
         {
+            // ログインはさせない(パスワードをこのアプリの中で入力させない。ブラウザも開かない)
+            if (IsLogin(e.Uri)) { e.Cancel = true; LoginBlocked(); return; }
             if (IsYouTube(e.Uri)) { Program.Log("search load " + e.Uri); return; }
             e.Cancel = true;
             OpenExternal(e.Uri);
@@ -106,7 +108,8 @@ internal sealed class SearchView
         core.NewWindowRequested += (_, e) =>
         {
             e.Handled = true;
-            if (VideoIdOf(e.Uri) is { } id) Pick(id); else OpenExternal(e.Uri);
+            if (IsLogin(e.Uri)) LoginBlocked();
+            else if (VideoIdOf(e.Uri) is { } id) Pick(id); else OpenExternal(e.Uri);
         };
         _ready = true;
     }
@@ -147,6 +150,21 @@ internal sealed class SearchView
             return System.Web.HttpUtility.ParseQueryString(u.Query).Get("v");
         var m = System.Text.RegularExpressions.Regex.Match(u.AbsolutePath, "^/shorts/([A-Za-z0-9_-]{11})");
         return m.Success ? m.Groups[1].Value : null;
+    }
+
+    /// <summary>Google / YouTube のログイン(アカウント)のページか</summary>
+    private static bool IsLogin(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return false;
+        var h = u.Host.ToLowerInvariant();
+        return h == "accounts.google.com" || h.StartsWith("accounts.google.") || h == "accounts.youtube.com"
+            || (h.EndsWith("youtube.com") && (u.AbsolutePath.StartsWith("/signin") || u.AbsolutePath.Contains("ServiceLogin")));
+    }
+
+    private void LoginBlocked()
+    {
+        Program.Log("search login blocked");
+        _ = _runMainScript("SO.ui?.toast('検索画面では YouTube にログインできません。ログインしなくても、そのまま検索して部屋に追加できます', null, 6000)");
     }
 
     private static bool IsYouTube(string url) =>
