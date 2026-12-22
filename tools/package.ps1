@@ -1,5 +1,8 @@
 # 配布用 zip を作る: dist/SyncOverlay-<版>-win-x64.zip
 # 使い方: pwsh tools/package.ps1
+#   -NoZip   フォルダまで作って止める(GitHub Actions で署名してから zip にするため)
+#   -ZipOnly 作ってあるフォルダを zip にするだけ
+param([switch]$NoZip, [switch]$ZipOnly)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $proj = Join-Path $root "app/SyncOverlay.csproj"
@@ -9,6 +12,7 @@ $name = "SyncOverlay-$ver-win-x64"
 $dist = Join-Path $root "dist"
 $out = Join-Path $dist $name
 
+if (-not $ZipOnly) {
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item -ItemType Directory -Force $dist | Out-Null
 
@@ -24,6 +28,8 @@ Get-ChildItem $out -Filter *.dll | Move-Item -Destination $lib
 Get-ChildItem $out -Filter *.xml | Remove-Item
 if (Test-Path (Join-Path $out "runtimes")) { Remove-Item (Join-Path $out "runtimes") -Recurse -Force }
 Copy-Item (Join-Path $PSScriptRoot "dist-files/はじめにお読みください.txt") $out
+}
+if ($NoZip) { Write-Host "OK $out"; return }
 
 $zip = Join-Path $dist "$name.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }

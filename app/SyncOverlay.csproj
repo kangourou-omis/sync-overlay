@@ -10,6 +10,11 @@
     <RootNamespace>SyncOverlay</RootNamespace>
     <Version>0.1.0</Version>
     <Product>Sync Overlay</Product>
+    <Company>Sync Overlay</Company>
+    <Copyright>Copyright (c) 2026 Sync Overlay contributors</Copyright>
+    <Description>Sync Overlay</Description>
+    <!-- 署名(SignPath)の条件: 製品名と版がビルドごとに変わらないこと。版にコミットIDを付けない -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- openvr_api.cs(Valve 提供)の警告は抑える -->
     <NoWarn>$(NoWarn);CS0649;CS8618;CS8625;CS8600;CS8601;CS8603;CS8604;CS0169</NoWarn>
@@ -35,8 +40,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.*" />
-    <PackageReference Include="Vortice.Direct3D11" Version="3.*" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
   </ItemGroup>
 
   <ItemGroup>

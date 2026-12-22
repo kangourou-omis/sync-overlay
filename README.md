@@ -3,7 +3,7 @@
 VRChat などで雑談しながら、友だちと **YouTube の動画を同じタイミングで** 見るための Windows 用ツールです。
 動画は各自の PC で YouTube 公式の埋め込みプレイヤーで再生し、SteamVR のオーバーレイとして目の前に表示します。
 
-*English follows the Japanese section. → [English](#english)*
+*English follows the Japanese section. → [English](#english) ／ [Code signing policy](#code-signing-policy)*
 
 > 非公式ツールです。YouTube・Google・VRChat・Valve とは関係がなく、これらの会社が提供・承認しているものではありません。
 
@@ -95,6 +95,18 @@ pwsh tools/package.ps1
 
 主なオプション：`--dev 1`（ローカルのサーバーと画面を使う）、`--profile 名前`（別のユーザーとして起動。1 台で 2 人分を試すとき）、`--novr 1`（VR を使わない）。
 
+## コード署名のポリシー（Code signing policy）
+
+配布版の `SyncOverlay.exe` は、このリポジトリのソースから GitHub Actions（[.github/workflows/release.yml](.github/workflows/release.yml)）で自動ビルドしたものだけを署名します。署名はリリースごとに、下記の承認者が手動で承認します。
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+
+- 開発・レビュー（Committers and reviewers）：[kangourou-omis](https://github.com/kangourou-omis)
+- 署名の承認（Approvers）：[kangourou-omis](https://github.com/kangourou-omis)
+- プライバシー：このアプリが外部へ送る情報は [プライバシーポリシー](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html) のとおりです（初回起動時に同意をいただきます）
+
+※ 署名は申請中です。署名済みの版が出るまでは、Windows やウイルス対策ソフトの警告が出ることがあります。
+
 ## 問い合わせ
 
 - 不具合の報告・要望：[GitHub Issues](../../issues)
@@ -179,6 +191,18 @@ pwsh tools/package.ps1                                 # build the release zip i
 ```
 
 Useful options: `--dev 1` (local server and UI), `--profile NAME` (run as a separate user, e.g. two users on one PC), `--novr 1` (no VR).
+
+## Code signing policy
+
+Release builds of `SyncOverlay.exe` are signed only when built automatically by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)) from the source in this repository. Every release is approved manually by the approver below before it is signed.
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+
+- Committers and reviewers: [kangourou-omis](https://github.com/kangourou-omis)
+- Approvers: [kangourou-omis](https://github.com/kangourou-omis)
+- Privacy: the information this program sends to other systems is described in the [Privacy Policy](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html), which you agree to on first launch
+
+Note: code signing has been applied for. Until a signed release is available, Windows or antivirus software may show warnings.
 
 ## Contact
 

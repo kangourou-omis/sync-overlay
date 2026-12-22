@@ -1,0 +1,80 @@
+# 配布用 zip を GitHub 上でビルドし、SignPath で署名してリリースに添付する。
+# - タグ v* を push したとき、または手動実行(既存リリースへの添付し直し)で動く
+# - SignPath の設定(SIGNPATH_API_TOKEN など)が無い間は、署名なしの zip を作るだけ
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "添付するリリースのタグ (例: v0.1.0)。空なら添付しない"
+        required: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build (unsigned folder)
+        id: pkg
+        shell: pwsh
+        run: |
+          ./tools/package.ps1 -NoZip
+          [xml]$x = Get-Content app/SyncOverlay.csproj
+          $ver = ($x.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+          "name=SyncOverlay-$ver-win-x64" >> $env:GITHUB_OUTPUT
+
+      - name: Upload unsigned
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: dist/${{ steps.pkg.outputs.name }}/
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        if: ${{ env.SIGNPATH_ENABLED == 'true' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/${{ steps.pkg.outputs.name }}
+
+      - name: Zip
+        shell: pwsh
+        run: ./tools/package.ps1 -ZipOnly
+
+      - name: Upload zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: zip
+          path: dist/${{ steps.pkg.outputs.name }}.zip
+
+      - name: Attach to release
+        if: ${{ github.ref_type == 'tag' || inputs.tag != '' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+        run: |
+          $zip = "dist/${{ steps.pkg.outputs.name }}.zip"
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create $env:TAG --title "Sync Overlay $($env:TAG.TrimStart('v'))" --notes "See README: Code signing policy" }
+          gh release upload $env:TAG $zip --clobber
