@@ -16,6 +16,13 @@ python (Join-Path $root "tools/gen-licenses.py")
 dotnet publish $proj -c Release -o $out --nologo
 if ($LASTEXITCODE -ne 0) { throw "publish failed" }
 
+# DLL は lib\ へ(exe はここから読む。一時フォルダへの展開はしない)
+$lib = Join-Path $out "lib"
+New-Item -ItemType Directory -Force $lib | Out-Null
+Get-ChildItem $out -Filter *.dll | Move-Item -Destination $lib
+# 使わないもの(部品の説明用 XML、lib と重複する runtimes\)を消す
+Get-ChildItem $out -Filter *.xml | Remove-Item
+if (Test-Path (Join-Path $out "runtimes")) { Remove-Item (Join-Path $out "runtimes") -Recurse -Force }
 Copy-Item (Join-Path $PSScriptRoot "dist-files/はじめにお読みください.txt") $out
 
 $zip = Join-Path $dist "$name.zip"

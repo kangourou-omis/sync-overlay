@@ -20,9 +20,27 @@ internal sealed class VrInput
     private ulong _set, _click, _grab, _scroll, _poseL, _poseR, _haptic, _left, _right;
     private readonly VRActiveActionSet_t[] _sets = new VRActiveActionSet_t[1];
 
+    /// <summary>exe に埋め込んだ VR の設定ファイルをデータフォルダへ書き出し、actions.json の場所を返す</summary>
+    private static string WriteManifests()
+    {
+        var dir = Path.Combine(Program.DataRoot, "vr");
+        Directory.CreateDirectory(dir);
+        var asm = typeof(VrInput).Assembly;
+        foreach (var name in asm.GetManifestResourceNames().Where((n) => n.StartsWith("vr.")))
+        {
+            using var s = asm.GetManifestResourceStream(name)!;
+            using var ms = new MemoryStream(); s.CopyTo(ms);
+            var file = Path.Combine(dir, name[3..]);
+            var bytes = ms.ToArray();
+            try { if (!File.Exists(file) || !File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes)) File.WriteAllBytes(file, bytes); }
+            catch (IOException) { /* 別のプロフィールが同時に書いていても、中身は同じ */ }
+        }
+        return Path.Combine(dir, "actions.json");
+    }
+
     public static VrInput? TryCreate()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "vr", "actions.json");
+        var path = WriteManifests();
         var e = OpenVR.Input.SetActionManifestPath(path);
         if (e != EVRInputError.None) { Program.Log("SetActionManifestPath error: " + e); return null; }
         var i = new VrInput();

@@ -24,10 +24,12 @@
     <TieredPGO>true</TieredPGO>
     <DebugType>none</DebugType>
     <!-- 配布版は exe 1つにまとめる(展開したフォルダを見て、どれがアプリか分かるように)。
-         部品・画面・VRの設定ファイルは初回起動時に一時フォルダへ展開される -->
+         一時フォルダへは何も展開しない(ウイルス対策ソフトに怪しまれやすいため)。
+         DLL(openvr_api / WebView2Loader)は package.ps1 が lib\ へ移し、起動時にそこから読む。
+         VRの設定ファイルは exe に埋め込み、データフォルダへ書き出して使う -->
     <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <SatelliteResourceLanguages>ja;en</SatelliteResourceLanguages>
   </PropertyGroup>
@@ -38,8 +40,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="web\**\*" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="vr\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 画面は開発時(dev モード)だけ手元のファイルを使う。配布版は本番から読むので同梱しない -->
+    <None Update="web\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <EmbeddedResource Include="vr\*.json" LogicalName="vr.%(Filename)%(Extension)" />
     <None Include="openvr\openvr_api.dll" Link="openvr_api.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <None Include="..\THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />

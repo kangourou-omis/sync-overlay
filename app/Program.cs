@@ -36,9 +36,23 @@ internal static class Program
     /// <summary>SteamVR の自動起動で立ち上がった(SteamVR を終了したら一緒に閉じる)</summary>
     internal static bool LaunchedBySteamVr;
 
+    /// <summary>配布版: DLL は exe の隣の lib\ にある(一時フォルダへ展開しないため)。そこから読むようにする</summary>
+    internal static string? LibDir;
+
+    private static void UseLibFolder()
+    {
+        var lib = Path.Combine(AppContext.BaseDirectory, "lib");
+        if (!Directory.Exists(lib)) return; // 開発時は exe と同じ場所にある
+        LibDir = lib; // WebView2Loader の場所は、画面を作る直前(UIスレッド)で指定する
+        var openvr = Path.Combine(lib, "openvr_api.dll");
+        System.Runtime.InteropServices.NativeLibrary.SetDllImportResolver(typeof(Program).Assembly, (name, _, _) =>
+            name == "openvr_api" && File.Exists(openvr) ? System.Runtime.InteropServices.NativeLibrary.Load(openvr) : IntPtr.Zero);
+    }
+
     [STAThread]
     private static void Main(string[] args)
     {
+        UseLibFolder();
         ApplicationConfiguration.Initialize();
         var opt = new Options(args);
         LaunchedBySteamVr = opt.SteamVr;
@@ -165,6 +179,7 @@ internal sealed class MainForm : Form
 
         // 同期のため、ホストの操作に合わせて視聴者側でも再生を始められるようにする。
         // (視聴者は自分で部屋に参加している=同意している。プレイヤーは画面に表示されている時だけ再生する)
+        if (Program.LibDir is { } lib && File.Exists(Path.Combine(lib, "WebView2Loader.dll"))) CoreWebView2Environment.SetLoaderDllFolderPath(lib);
         var env = await CoreWebView2Environment.CreateAsync(
             userDataFolder: dataDir,
             options: new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required")
@@ -200,8 +215,10 @@ internal sealed class MainForm : Form
                     Log($"ADREQ {u.Host}{p}");
             };
         }
-        core.SetVirtualHostNameToFolderMapping(Program.AppHost,
-            Path.Combine(AppContext.BaseDirectory, "web"), CoreWebView2HostResourceAccessKind.Allow);
+        // 手元の画面ファイルは開発時(dev モード)だけ。配布版には入っていない(本番から読む)
+        var webDir = Path.Combine(AppContext.BaseDirectory, "web");
+        if (Directory.Exists(webDir))
+            core.SetVirtualHostNameToFolderMapping(Program.AppHost, webDir, CoreWebView2HostResourceAccessKind.Allow);
 
         // VR表示(SteamVR が動いている時だけ。SteamVR を勝手に起動することはしない)
         if (_opt.MuteAll) core.IsMuted = true;
