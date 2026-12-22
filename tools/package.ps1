@@ -29,6 +29,10 @@ Get-ChildItem $out -Filter *.xml | Remove-Item
 if (Test-Path (Join-Path $out "runtimes")) { Remove-Item (Join-Path $out "runtimes") -Recurse -Force }
 Copy-Item (Join-Path $PSScriptRoot "dist-files/はじめにお読みください.txt") $out
 }
+# 必要な部品がそろっているか(欠けると VR や画面が動かない)
+foreach ($f in 'SyncOverlay.exe','lib/openvr_api.dll','lib/WebView2Loader.dll','LICENSE.txt','THIRD_PARTY_NOTICES.md') {
+  if (-not (Test-Path (Join-Path $out $f))) { throw "missing: $f" }
+}
 if ($NoZip) { Write-Host "OK $out"; return }
 
 $zip = Join-Path $dist "$name.zip"
