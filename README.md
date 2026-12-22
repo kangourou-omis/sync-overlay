@@ -106,7 +106,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - 署名の承認（Approvers）：[kangourou-omis](https://github.com/kangourou-omis)
 - プライバシー：このアプリが外部へ送る情報は [プライバシーポリシー](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html) のとおりです（初回起動時に同意をいただきます）
 
-※ 署名は申請中です。署名済みの版が出るまでは、Windows やウイルス対策ソフトの警告が出ることがあります。
+※ 署名は準備中です。署名済みの版が出るまでは、Windows やウイルス対策ソフトの警告が出ることがあります。
 
 ## 問い合わせ
 
@@ -204,7 +204,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - Approvers: [kangourou-omis](https://github.com/kangourou-omis)
 - Privacy: the information this program sends to other systems is described in the [Privacy Policy](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html), which you agree to on first launch
 
-Note: code signing has been applied for. Until a signed release is available, Windows or antivirus software may show warnings.
+Note: code signing is in preparation. Until a signed release is available, Windows or antivirus software may show warnings.
 
 ## Contact
 
