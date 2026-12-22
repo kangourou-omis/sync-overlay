@@ -152,7 +152,7 @@
     $("meName").textContent = p.name;
     const last = localStorage.getItem("lastRoom");
     $("lastRoom").hidden = !last;
-    if (last) $("lastRoom").textContent = `前回の部屋 ${last} に戻る`;
+    $("lastRoom").textContent = "前回の部屋に戻る"; // 部屋コードは見せない(覚えておく必要がないため)
     $("myFriendCode").textContent = SO.fmtCode(SO.identity.get().code);
   }
   $("editProfile").onclick = () => {

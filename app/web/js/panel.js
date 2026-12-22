@@ -120,24 +120,35 @@
   // ---- 再生中の表示・ドック ----
   function renderNow() {
     const s = R.state;
-    if (!s?.videoId || s.idle) { $("nowTitle").textContent = "再生していません"; $("nowBy").textContent = ""; return; }
+    if (!s?.videoId) { $("nowTitle").textContent = "再生していません"; $("nowBy").textContent = ""; return; }
+    if (s.idle) { // 再生リストの最後まで行って止まった: 最後の動画を残し、もう一度再生できることを伝える
+      $("nowTitle").textContent = meta.get(s.videoId, s.title).title;
+      $("nowBy").textContent = R.can("playNow") ? "再生リストの最後まで来ました（↻ でもう一度再生）" : "再生リストの最後まで来ました";
+      return;
+    }
     $("nowTitle").textContent = meta.get(s.videoId, s.title).title;
     $("nowBy").textContent = s.addedBy ? `${s.addedBy} が追加` : "";
   }
   function renderDock() {
     const s = R.state;
     const has = !!s?.videoId && !s.idle;
-    $("playBtn").disabled = !has || !R.can("control");
-    const d = has && s.playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M7 4l13 8-13 8z";
+    const replay = !!s?.videoId && s.idle; // 最後まで再生して止まっている → ▶ は「もう一度再生」
+    $("playBtn").disabled = replay ? !R.can("playNow") : !has || !R.can("control");
+    const d = replay ? "M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"
+      : has && s.playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M7 4l13 8-13 8z";
     if ($("playIcon").getAttribute("d") !== d) {
       $("playIcon").setAttribute("d", d);
       SO.motion.iconSwap($("playIcon").ownerSVGElement); // 再生 ⇄ 一時停止で回りながら入れ替わる
     }
-    $("playBtn").setAttribute("aria-label", has && s.playing ? "一時停止" : "再生");
+    $("playBtn").setAttribute("aria-label", replay ? "もう一度再生" : has && s.playing ? "一時停止" : "再生");
     $("skipBtn").disabled = !R.can("skip") || !has;
     $("urlOpen").disabled = !R.can("add");
   }
-  $("playBtn").onclick = () => R.togglePlay();
+  $("playBtn").onclick = () => {
+    const s = R.state;
+    if (s?.videoId && s.idle) R.send({ t: "playNow", videoId: s.videoId, title: s.title || "", pos: 0 }); // もう一度再生(最初から)
+    else R.togglePlay();
+  };
 
   // ---- 音量: ドックのスピーカーを押すと、ドックが大きなスライダーに変わる ----
   let volBefore = 70;

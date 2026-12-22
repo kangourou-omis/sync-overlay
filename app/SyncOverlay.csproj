@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SyncOverlay</AssemblyName>
     <RootNamespace>SyncOverlay</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>Sync Overlay</Product>
     <Company>Sync Overlay</Company>
     <Copyright>Copyright (c) 2026 Sync Overlay contributors</Copyright>
