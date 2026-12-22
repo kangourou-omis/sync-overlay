@@ -51,6 +51,12 @@ button:disabled { opacity: .35; cursor: default; }
 .meText button { padding-left: 0; color: var(--muted); }
 #fcBox { margin-top: auto; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; font-size: 13px; }
 .fcRow { display: flex; align-items: center; gap: 8px; }
+/* 新しい版のお知らせ(フレンドコードの下) */
+#updateBox { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border: 1px solid var(--accent); border-radius: 16px; font-size: 13px; background: rgba(201,188,255,.08); }
+#updateBox[hidden] { display: none; }
+#updateBox .upText { display: flex; flex-direction: column; gap: 2px; }
+#updateBox small { font-size: 12px; line-height: 1.5; }
+#updateBox button { align-self: flex-start; }
 #myFriendCode { font: 400 22px/1.4 "Dela Gothic One", "Yu Gothic UI", sans-serif; flex: 1; }
 #homeMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 22px; background: rgba(201,188,255,.06); border: 1px solid rgba(201,188,255,.18); }
 #homeTabs { display: flex; gap: 4px; max-width: 640px; }

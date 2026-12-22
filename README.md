@@ -49,6 +49,7 @@ VR では、SteamVR が動いていれば自動で表示されます（起動の
 
 - マイリスト・履歴・設定は PC の中だけに保存します（`%LOCALAPPDATA%\SyncOverlay`）
 - フレンド機能のデータは設定画面から削除できます。1 年使わなかった場合も自動で削除されます
+- 起動時に GitHub へ最新版の番号を問い合わせ、新しい版があればホーム画面でお知らせします（ダウンロードや入れ替えは自動ではしません。設定の「アプリの版」でオフにできます）
 - 詳しくは [プライバシーポリシー](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html) と [利用規約](https://sync-overlay-server.syncoverlay.workers.dev/terms.html) を見てください
 
 ## しくみ
@@ -167,6 +168,7 @@ The app UI is currently in Japanese only.
 
 - Mylists, history and settings are stored only on your PC (`%LOCALAPPDATA%\SyncOverlay`)
 - Friend data can be deleted from the settings screen, and is deleted automatically after one year of inactivity
+- On launch the app asks GitHub for the latest release number and shows a notice on the home screen if a newer version exists (it never downloads or replaces anything by itself; you can turn this off in the settings)
 - See the [Privacy Policy](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html) and [Terms of Use](https://sync-overlay-server.syncoverlay.workers.dev/terms.html) (Japanese)
 
 ## Architecture

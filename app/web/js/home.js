@@ -258,8 +258,22 @@
       el("h4", { class: "secTitle" }, "表示"),
       el("label", { class: "opt" }, photos, el("div", {}, "ほかの人のアイコン写真を表示する", el("small", {}, "オフにすると、色と頭文字だけで表示します"))),
       ...vrSection(s),
+      ...updateSection(),
       ...dataSection(),
     ));
+  }
+
+  // アプリの版と、新しい版の確認(デスクトップアプリでだけ。古いアプリでは返事が来ないので出さない)
+  function updateSection() {
+    const u = SO.update.info;
+    if (!u) return [];
+    const sw = el("input", { type: "checkbox", class: "switch", checked: !!u.check, onchange: () => SO.update.setCheck(sw.checked) });
+    return [
+      el("h4", { class: "secTitle" }, "アプリの版"),
+      el("p", { class: "muted note2" }, u.version ? `いまの版は ${u.current} です。新しい版 ${u.version} が出ています（ホームの左下から開けます）` : `いまの版は ${u.current} です。`),
+      el("label", { class: "opt" }, sw, el("div", {}, "起動したときに新しい版があるか確認する",
+        el("small", {}, "GitHub に最新版の番号を問い合わせます（送るのはアプリの版だけです）。ダウンロードや入れ替えは自動ではしません"))),
+    ];
   }
 
   // データ: 規約・プライバシーポリシーと、サーバーに保存しているデータの削除
@@ -323,6 +337,24 @@
     vrLine.lastChild.textContent = vrStatusText(st);
     if (vrLine.summon) vrLine.summon.disabled = !["on", "mini"].includes(st.state);
     if (vrLine.auto) vrLine.auto.checked = !!SO.vr.autoLaunch;
+  });
+
+  // ---- 新しい版のお知らせ(ホーム左下) ----
+  function renderUpdate() {
+    const u = SO.update.info, box = $("updateBox");
+    const show = !!(u?.version && u.url);
+    if (!show) { box.hidden = true; return; }
+    const wasHidden = box.hidden;
+    box.replaceChildren(
+      el("div", { class: "upText" }, el("b", {}, `新しい版 ${u.version} があります`),
+        el("small", { class: "muted" }, `いまの版は ${u.current} です。ダウンロードして、展開したフォルダごと入れ替えてください（マイリストや設定はそのまま残ります）`)),
+      el("button", { class: "small primary", onclick: () => window.open(u.url, "_blank", "noopener") }, "ダウンロードページを開く"));
+    box.hidden = false;
+    if (wasHidden && !$("home").hidden) SO.motion.pop(box);
+  }
+  SO.update.onChange(() => {
+    renderUpdate();
+    if (tab === "settings" && !$("home").hidden) renderSettings();
   });
 
   SO.profile.onChange(() => { if (!$("home").hidden) renderSide(); });

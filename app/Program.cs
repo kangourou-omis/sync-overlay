@@ -100,6 +100,7 @@ internal sealed class Options
     public bool NoVr { get; }        // VR表示を使わない(1台で2つ起動して試すとき、片方だけVRに出す)
     public bool AdLog { get; }                 // 調査用: 広告に関係する通信を記録する
     public bool NoTrackingPrevention { get; }  // 調査用: WebView2 の追跡防止を切る
+    public string? FakeVersion { get; }        // 確認用: 古い版のふりをして新しい版のお知らせを出す
 
     public Options(string[] args)
     {
@@ -126,6 +127,7 @@ internal sealed class Options
                 case "--screenshot": Screenshot = args[++i]; break;
                 case "--vrshot": VrShot = args[++i]; break;
                 case "--chipshot": ChipShot = args[++i]; break;
+                case "--fakeversion": FakeVersion = args[++i]; break;
                 case "--kbtest": VrKeyboard.SelfTest(args[++i]); Environment.Exit(0); break;
 #endif
             }
@@ -225,6 +227,7 @@ internal sealed class MainForm : Form
         var search = new SearchView(this, env, script => core.ExecuteScriptAsync(script));
         _vr = new VrManager(this, _opt.Profile, core, search, _opt.NoVr);
         if (_opt.ChipShot is { } chip) _vr.SaveChipPng(chip);
+        var updater = new Updater(script => core.ExecuteScriptAsync(script), _opt.FakeVersion);
 
         // 画面の配信元(公開版は実在するドメイン。未指定ならアプリ内の仮想ドメイン)
         var webBase = _opt.Web?.TrimEnd('/') ?? $"https://{Program.AppHost}";
@@ -236,6 +239,7 @@ internal sealed class MainForm : Form
             if (!e.Source.StartsWith(webOrigin + "/", StringComparison.OrdinalIgnoreCase)) return;
             var m = e.TryGetWebMessageAsString();
             if (m.StartsWith("{\"cmd\":\"vr\"")) _vr.OnPageMessage(m);
+            else if (m.StartsWith("{\"cmd\":\"app\"")) updater.OnPageMessage(m);
             else Log(m);
         };
 

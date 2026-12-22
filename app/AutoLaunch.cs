@@ -12,31 +12,13 @@ namespace SyncOverlay;
 /// </summary>
 internal static class AutoLaunch
 {
-    private static string SettingsPath => Path.Combine(Program.DataRoot, "app-settings.json");
-
     /// <summary>SteamVR 側でのこのアプリの名前(プロファイルごとに分ける)</summary>
     public static string AppKey(string key) =>
         key == "default" ? "io.github.syncoverlay" : $"io.github.syncoverlay.{key}";
 
-    private sealed class Settings { public bool SteamVrAutoLaunch { get; set; } }
+    public static bool Enabled => AppSettings.Load().SteamVrAutoLaunch;
 
-    private static Settings Load()
-    {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath)) ?? new(); }
-        catch { return new(); }
-    }
-
-    public static bool Enabled => Load().SteamVrAutoLaunch;
-
-    public static void SetEnabled(bool on)
-    {
-        try
-        {
-            Directory.CreateDirectory(Program.DataRoot);
-            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new Settings { SteamVrAutoLaunch = on }));
-        }
-        catch (Exception e) { Program.Log("autolaunch save error: " + e.Message); }
-    }
+    public static void SetEnabled(bool on) => AppSettings.Update(s => s.SteamVrAutoLaunch = on);
 
     /// <summary>SteamVR につながった時に呼ぶ: 設定どおりに登録・自動起動を切り替える</summary>
     /// <param name="profile">起動するときに渡すプロファイル名</param>

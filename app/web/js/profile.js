@@ -100,6 +100,17 @@ window.SO = window.SO || {};
   (window.app ||= {}).vrStatus = (st) => { SO.vr.status = st; vrListeners.forEach((f) => f(st)); };
   window.app.vrAutoLaunch = (r) => { SO.vr.autoLaunch = !!r.on; vrListeners.forEach((f) => f(SO.vr.status)); };
   post({ op: "getAutoLaunch" });
+
+  // ---- 新しい版のお知らせ(C# 側が GitHub のリリースを確認する。古いアプリからは何も届かない) ----
+  const upListeners = [];
+  const postApp = (o) => { try { window.chrome?.webview?.postMessage(JSON.stringify({ cmd: "app", ...o })); } catch {} };
+  SO.update = {
+    info: null, // { check, current, version, url }。version があれば新しい版がある
+    onChange(f) { upListeners.push(f); },
+    setCheck(on) { postApp({ op: "updateCheck", on: !!on }); },
+  };
+  window.app.update = (r) => { SO.update.info = r; upListeners.forEach((f) => f(r)); };
+  postApp({ op: "getUpdate" });
   let vrTimer = 0, lastVr = "";
   setListeners.push((v) => {
     const key = [v.vrEnabled, v.vrWidth, v.vrDistance, v.vrHeight].join();
