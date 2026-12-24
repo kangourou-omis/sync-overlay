@@ -345,16 +345,34 @@
     const show = !!(u?.version && u.url);
     if (!show) { box.hidden = true; return; }
     const wasHidden = box.hidden;
+    const p = SO.update.progress;
+    const openPage = el("button", { class: "small ghost", onclick: () => window.open(u.url, "_blank", "noopener") }, "ダウンロードページ");
+    const STAGE = { download: `ダウンロードしています… ${p?.pct ?? 0}%`, verify: "ファイルを確かめています…", apply: "入れ替えています…", restart: "起動し直します…" };
+    let note, buttons;
+    if (p && STAGE[p.stage]) {
+      // 更新中: 進み具合だけ出す(途中でほかの操作をしないように)
+      note = el("small", { class: "muted", role: "status" }, STAGE[p.stage]);
+      buttons = [];
+    } else if (u.canInstall) {
+      note = el("small", { class: p?.stage === "error" ? "upErr" : "muted", role: p?.stage === "error" ? "alert" : null },
+        p?.stage === "error" ? p.message : `いまの版は ${u.current} です。「更新する」を押すと、ダウンロードして入れ替え、アプリを起動し直します（マイリストや設定はそのまま残ります）`);
+      buttons = [el("button", { class: "small primary", onclick: () => SO.update.install() }, p?.stage === "error" ? "もう一度" : "更新する"), openPage];
+    } else {
+      // 古いアプリ・書き込めない場所など: 手動で入れ替える
+      note = el("small", { class: "muted" }, `いまの版は ${u.current} です。ダウンロードして、展開したフォルダごと入れ替えてください（マイリストや設定はそのまま残ります）`);
+      buttons = [el("button", { class: "small primary", onclick: () => window.open(u.url, "_blank", "noopener") }, "ダウンロードページを開く")];
+    }
     box.replaceChildren(
-      el("div", { class: "upText" }, el("b", {}, `新しい版 ${u.version} があります`),
-        el("small", { class: "muted" }, `いまの版は ${u.current} です。ダウンロードして、展開したフォルダごと入れ替えてください（マイリストや設定はそのまま残ります）`)),
-      el("button", { class: "small primary", onclick: () => window.open(u.url, "_blank", "noopener") }, "ダウンロードページを開く"));
+      el("div", { class: "upText" }, el("b", {}, `新しい版 ${u.version} があります`), note),
+      buttons.length ? el("div", { class: "upBtns" }, ...buttons) : null);
     box.hidden = false;
     if (wasHidden && !$("home").hidden) SO.motion.pop(box);
   }
-  SO.update.onChange(() => {
+  let lastInfo = null;
+  SO.update.onChange((info) => {
     renderUpdate();
-    if (tab === "settings" && !$("home").hidden) renderSettings();
+    if (info !== lastInfo && tab === "settings" && !$("home").hidden) renderSettings();
+    lastInfo = info;
   });
 
   SO.profile.onChange(() => { if (!$("home").hidden) renderSide(); });

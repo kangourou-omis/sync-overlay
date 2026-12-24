@@ -56,7 +56,8 @@ button:disabled { opacity: .35; cursor: default; }
 #updateBox[hidden] { display: none; }
 #updateBox .upText { display: flex; flex-direction: column; gap: 2px; }
 #updateBox small { font-size: 12px; line-height: 1.5; }
-#updateBox button { align-self: flex-start; }
+#updateBox .upBtns { display: flex; gap: 8px; flex-wrap: wrap; }
+#updateBox .upErr { color: var(--danger); }
 #myFriendCode { font: 400 22px/1.4 "Dela Gothic One", "Yu Gothic UI", sans-serif; flex: 1; }
 #homeMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 22px; background: rgba(201,188,255,.06); border: 1px solid rgba(201,188,255,.18); }
 #homeTabs { display: flex; gap: 4px; max-width: 640px; }
@@ -152,6 +153,8 @@ button.round svg { width: 20px; height: 20px; fill: currentColor; }
 /* ---- 右パネル ---- */
 #panel { width: var(--panel-w); display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 22px; background: rgba(201,188,255,.06); border: 1px solid rgba(201,188,255,.18); min-height: 0; }
 #tabs { display: flex; gap: 4px; }
+/* 件数が付いても折り返さない(幅は文字の長さに合わせて配分する) */
+#tabs .tab { flex: 1 1 auto; white-space: nowrap; }
 .tab { flex: 1; border-radius: 22px; background: transparent; color: var(--muted); font-size: 14px; padding: 6px 8px; }
 .tab.active { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .count { font-size: 12px; margin-left: 2px; }

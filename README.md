@@ -49,7 +49,7 @@ VR では、SteamVR が動いていれば自動で表示されます（起動の
 
 - マイリスト・履歴・設定は PC の中だけに保存します（`%LOCALAPPDATA%\SyncOverlay`）
 - フレンド機能のデータは設定画面から削除できます。1 年使わなかった場合も自動で削除されます
-- 起動時に GitHub へ最新版の番号を問い合わせ、新しい版があればホーム画面でお知らせします（ダウンロードや入れ替えは自動ではしません。設定の「アプリの版」でオフにできます）
+- 起動時に GitHub へ最新版の番号を問い合わせ、新しい版があればホーム画面でお知らせします（ダウンロードや入れ替えは自動ではしません。設定の「アプリの版」でオフにできます）。「更新する」を押すと、GitHub の Releases から新しい版をダウンロードし、SHA-256 を確かめてから入れ替えて起動し直します
 - 詳しくは [プライバシーポリシー](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html) と [利用規約](https://sync-overlay-server.syncoverlay.workers.dev/terms.html) を見てください
 
 ## しくみ

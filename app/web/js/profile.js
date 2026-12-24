@@ -108,8 +108,11 @@ window.SO = window.SO || {};
     info: null, // { check, current, version, url }。version があれば新しい版がある
     onChange(f) { upListeners.push(f); },
     setCheck(on) { postApp({ op: "updateCheck", on: !!on }); },
+    progress: null, // アプリ内の更新の進み具合 { stage: download|verify|apply|restart|error, pct, message }
+    install() { SO.update.progress = { stage: "download", pct: 0 }; upListeners.forEach((f) => f(SO.update.info)); postApp({ op: "install" }); },
   };
   window.app.update = (r) => { SO.update.info = r; upListeners.forEach((f) => f(r)); };
+  window.app.updateProgress = (p) => { SO.update.progress = p; upListeners.forEach((f) => f(SO.update.info)); };
   postApp({ op: "getUpdate" });
   let vrTimer = 0, lastVr = "";
   setListeners.push((v) => {

@@ -39,6 +39,9 @@ internal static class Program
     /// <summary>配布版: DLL は exe の隣の lib\ にある(一時フォルダへ展開しないため)。そこから読むようにする</summary>
     internal static string? LibDir;
 
+    /// <summary>二重起動防止の目印を手放す(UIスレッドから呼ぶ)</summary>
+    internal static Action? ReleaseSingleInstance;
+
     private static void UseLibFolder()
     {
         var lib = Path.Combine(AppContext.BaseDirectory, "lib");
@@ -56,6 +59,10 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         var opt = new Options(args);
         LaunchedBySteamVr = opt.SteamVr;
+        // アプリ内の更新で起動し直したとき: 前の版が閉じるのを待ってから始める(同じプロファイルは1つしか動かせないため)
+        if (opt.WaitPid is { } wp)
+            try { using var prev = System.Diagnostics.Process.GetProcessById(wp); prev.WaitForExit(15000); } catch { /* もう終わっている */ }
+        Updater.CleanupOld();
 
         // 同じプロファイルで2つ目を起動したら、1つ目を手前に出して終わる
         // (SteamVR の自動起動と手動の起動が重なったときなど。2つ動くと保存データを取り合ってしまう)
@@ -63,6 +70,8 @@ internal static class Program
         using var single = new Mutex(true, @"Local\" + name, out var first);
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + name + "-show");
         if (!first) { wake.Set(); return; }
+        // アプリ内の更新で新しい版を起動する直前に呼ぶ: 新しい版が「2つ目」と判断して終わらないように目印を手放す
+        ReleaseSingleInstance = () => { try { single.ReleaseMutex(); } catch { /* 手放し済み */ } single.Dispose(); }; // 閉じないと目印が残り、新しい版が「2つ目」と判断してしまう
 
         var form = new MainForm(opt);
         var waiter = new Thread(() =>
@@ -101,6 +110,7 @@ internal sealed class Options
     public bool AdLog { get; }                 // 調査用: 広告に関係する通信を記録する
     public bool NoTrackingPrevention { get; }  // 調査用: WebView2 の追跡防止を切る
     public string? FakeVersion { get; }        // 確認用: 古い版のふりをして新しい版のお知らせを出す
+    public int? WaitPid { get; }               // アプリ内の更新で起動し直したとき、前の版のプロセス番号
 
     public Options(string[] args)
     {
@@ -117,6 +127,7 @@ internal sealed class Options
                 case "--web": Web = args[++i]; break;
                 case "--novr": NoVr = args[++i] == "1"; break;
                 case "--steamvr": SteamVr = args[++i] == "1"; break;
+                case "--waitpid": WaitPid = int.TryParse(args[++i], out var wp) ? wp : null; break;
 #if DEBUG
                 // 開発・確認用(配布版には入れない): 画面の保存は YouTube の映像を含みうるため
                 case "--clickat": ClickAt = args[++i]; break;
@@ -227,7 +238,7 @@ internal sealed class MainForm : Form
         var search = new SearchView(this, env, script => core.ExecuteScriptAsync(script));
         _vr = new VrManager(this, _opt.Profile, core, search, _opt.NoVr);
         if (_opt.ChipShot is { } chip) _vr.SaveChipPng(chip);
-        var updater = new Updater(script => core.ExecuteScriptAsync(script), _opt.FakeVersion);
+        var updater = new Updater(script => core.ExecuteScriptAsync(script), () => BeginInvoke(Close), _opt.FakeVersion);
 
         // 画面の配信元(公開版は実在するドメイン。未指定ならアプリ内の仮想ドメイン)
         var webBase = _opt.Web?.TrimEnd('/') ?? $"https://{Program.AppHost}";
