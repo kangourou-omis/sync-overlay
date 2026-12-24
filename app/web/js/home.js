@@ -8,7 +8,8 @@
   const F = SO.friends;
 
   // ---- 写真の位置と大きさの調整(ドラッグで移動、スライダーかホイールで拡大) ----
-  function cropper(src, crop, onDone, onCancel) {
+  //  決定ボタンは置かない。フォームの「保存」を押したときに、そのときの位置と大きさで写真を作る(result())
+  function cropper(src, crop, sideButtons) {
     const S = 260;
     const canvas = el("canvas", { width: S, height: S, class: "cropCanvas", "aria-label": "ドラッグで写真の位置を調整" });
     const zoom = el("input", { type: "range", min: 1, max: 4, step: 0.01, value: crop?.z || 1, "aria-label": "写真の大きさ" });
@@ -46,14 +47,15 @@
       st.z = Math.max(1, Math.min(4, st.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); zoom.value = st.z; draw();
     }, { passive: false });
     zoom.addEventListener("input", () => { st.z = Number(zoom.value); draw(); });
-    return el("div", { class: "cropper" },
+    const box = el("div", { class: "cropper" },
       canvas,
       el("div", { class: "cropSide" },
         el("p", { class: "muted", style: "margin:0;font-size:13px" }, "ドラッグで位置、スライダーかホイールで大きさを調整します。丸の中がアイコンになります。"),
         el("label", { class: "field" }, el("span", {}, "大きさ"), zoom),
-        el("div", { class: "pfPhoto" },
-          el("button", { class: "small primary", onclick: () => onDone(SO.renderIcon(img, st), { ...st }) }, "この位置で決定"),
-          el("button", { class: "small ghost", onclick: onCancel }, "やめる"))));
+        el("div", { class: "pfPhoto" }, ...sideButtons)));
+    // いまの位置と大きさで作ったアイコン(画像の読み込み前なら null)
+    box.result = () => (img.width ? { icon: SO.renderIcon(img, st), crop: { ...st } } : null);
+    return box;
   }
 
   // ---- 利用規約・プライバシーポリシーへの同意(内容を変えたら版を上げて、もう一度同意してもらう) ----
@@ -87,12 +89,21 @@
     const adjustBtn = el("button", { class: "small", onclick: () => openCrop(cur.photoSrc || cur.photo, cur.crop) }, "位置と大きさを調整");
     const cropBox = el("div", { hidden: true });
     let top; // 写真とボタンの段(調整中は隠す)
+    let cropping = null; // 調整中の写真 { src, box }
     function openCrop(src, crop) {
-      cropBox.replaceChildren(cropper(src, crop, (icon, c) => {
-        cur.photo = icon; cur.photoSrc = src; cur.crop = c;
-        cropBox.hidden = true; top.hidden = false; draw();
-      }, () => { cropBox.hidden = true; top.hidden = false; }));
+      const box = cropper(src, crop, [
+        el("button", { class: "small", onclick: () => file.click() }, "写真を選び直す"),
+        el("button", { class: "small ghost", onclick: () => { cur.photo = cur.photoSrc = cur.crop = null; closeCrop(); } }, "写真を外す"),
+      ]);
+      cropping = { src, box };
+      cropBox.replaceChildren(box);
       cropBox.hidden = false; top.hidden = true;
+    }
+    function closeCrop() { cropping = null; cropBox.replaceChildren(); cropBox.hidden = true; top.hidden = false; draw(); }
+    // 調整中の写真を、いまの位置と大きさで確定する(保存のとき)
+    function applyCrop() {
+      const r = cropping?.box.result();
+      if (r) { cur.photo = r.icon; cur.photoSrc = cropping.src; cur.crop = r.crop; }
     }
     const swatches = el("div", { class: "swatches", role: "radiogroup", "aria-label": "アイコンの色" });
     function draw() {
@@ -116,6 +127,7 @@
       if (!cur.name) { msg.textContent = "名前を入れてください"; return; }
       if (needConsent && !consent.checked) { msg.textContent = "利用規約とプライバシーポリシーへの同意が必要です"; return; }
       if (needConsent) setAgreed();
+      applyCrop();
       onDone({ ...cur });
     } }, doneLabel);
     nameIn.addEventListener("keydown", (e) => { if (e.key === "Enter") done.click(); });
