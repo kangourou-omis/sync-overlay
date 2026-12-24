@@ -38,9 +38,12 @@ SO.ui = (() => {
   }
   function close(v) { closeCurrent?.(v); }
 
-  // 背景を押すと閉じる
+  // 背景を押すと閉じる。押し始めも背景だったときだけ
+  // (枠の中で文字を範囲選択しながら外で離すと、背景を押したことになって閉じてしまうため)
   document.addEventListener("DOMContentLoaded", () => {
-    back().addEventListener("click", (e) => { if (e.target === back()) close(undefined); });
+    let downOnBack = false;
+    back().addEventListener("pointerdown", (e) => { downOnBack = e.target === back(); });
+    back().addEventListener("click", (e) => { if (e.target === back() && downOnBack) close(undefined); downOnBack = false; });
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(undefined); });
 
