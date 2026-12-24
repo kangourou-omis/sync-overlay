@@ -370,6 +370,7 @@ internal sealed class VrManager : IDisposable
         public Vector2 Px;           // 画面上の位置(クライアント座標のピクセル)
         public bool Pressing;        // 画面上でトリガーを押している
         public Vector2 PressPx;
+        public Vector2? HoverPx;     // 最後にページへ送ったポインターの位置(同じ位置なら送り直さない)
         public bool Dragging;
         public bool Grabbing;
         public bool GrabbingKb;      // キーボードをつかんでいる
@@ -768,7 +769,13 @@ internal sealed class VrManager : IDisposable
             }
             if (active == null || active == h || active.Target != 1)
             {
-                Mouse("mouseMoved", h.Px, 0);
+                // ポインターが動いたときだけ送る。パソコンのマウスを使っている間は送らない
+                // (毎フレーム送ると、マウスの位置が本物とレーザーの間で行き来してブルブルし、ドラッグでの範囲選択も途切れる)
+                if (!DesktopMouseActive() && (h.HoverPx is not { } hp || Vector2.Distance(hp, h.Px) >= 2 * _form.DeviceDpi / 96f))
+                {
+                    h.HoverPx = h.Px;
+                    Mouse("mouseMoved", h.Px, 0);
+                }
                 if (MathF.Abs(h.S.Stick.Y) > 0.25f) Wheel(h.Px, -h.S.Stick.Y * 1100 * dt);
             }
         }
@@ -777,6 +784,16 @@ internal sealed class VrManager : IDisposable
     // ---- ページへのマウス操作(DevTools Protocol。ウィンドウが前面になくても届く) ----
 
     private CoreWebView2? _pressCore, _lastClickCore;
+
+    // パソコンのマウスが最近(2秒以内)動いたか。動いている間は、VRのポインターの位置をページへ送らない
+    private Point _deskCursor;
+    private long _deskMovedAt = long.MinValue / 2;
+    private bool DesktopMouseActive()
+    {
+        var p = Cursor.Position;
+        if (p != _deskCursor) { _deskCursor = p; _deskMovedAt = Environment.TickCount64; }
+        return Environment.TickCount64 - _deskMovedAt < 2000;
+    }
     private static readonly object KbForPage = new(), KbForSearch = new(); // キーボードが何の欄のためか
 
     /// <summary>キーボードで確定した文字を届ける(_gate の中で呼ぶ)</summary>
