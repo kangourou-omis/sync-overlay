@@ -62,6 +62,8 @@ button:disabled { opacity: .35; cursor: default; }
 #homeMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 22px; background: rgba(201,188,255,.06); border: 1px solid rgba(201,188,255,.18); }
 #homeTabs { display: flex; gap: 4px; max-width: 640px; }
 .secTitle { margin: 14px 0 4px; font-size: 14px; color: var(--muted); font-weight: 500; }
+.verTitle { display: flex; align-items: baseline; gap: 12px; }
+.verNum { font-size: 17px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 .frow { display: flex; gap: 12px; padding: 8px 10px; border-radius: 14px; background: var(--glass); align-items: center; min-height: 60px; flex: none; }
 .frow .info .title { -webkit-line-clamp: 1; }
 .frBtns { display: flex; gap: 6px; flex: none; }

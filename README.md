@@ -35,7 +35,7 @@ VRChat などで雑談しながら、友だちと **YouTube の動画を同じ�
 
 ## はじめかた
 
-1. [Releases](../../releases) から `SyncOverlay-<版>-win-x64.zip` をダウンロードして、好きな場所に展開します
+1. [Releases](../../releases) から `SyncOverlay-<バージョン>-win-x64.zip` をダウンロードして、好きな場所に展開します
 2. `SyncOverlay.exe` を起動します
    - 「Windows によって PC が保護されました」と出た場合は「詳細情報」→「実行」を押してください（コード署名の準備中のため出ます）
 3. 初回は名前とアイコンの色を決め、利用規約とプライバシーポリシーに同意します
@@ -49,7 +49,7 @@ VR では、SteamVR が動いていれば自動で表示されます（起動の
 
 - マイリスト・履歴・設定は PC の中だけに保存します（`%LOCALAPPDATA%\SyncOverlay`）
 - フレンド機能のデータは設定画面から削除できます。1 年使わなかった場合も自動で削除されます
-- 起動時に GitHub へ最新版の番号を問い合わせ、新しい版があればホーム画面でお知らせします（ダウンロードや入れ替えは自動ではしません。設定の「アプリの版」でオフにできます）。「更新する」を押すと、GitHub の Releases から新しい版をダウンロードし、SHA-256 を確かめてから入れ替えて起動し直します
+- 起動時に GitHub へ最新バージョンの番号を問い合わせ、新しいバージョンがあればホーム画面でお知らせします（ダウンロードや入れ替えは自動ではしません。設定の「アプリのバージョン」でオフにできます）。「更新する」を押すと、GitHub の Releases から新しいバージョンをダウンロードし、SHA-256 を確かめてから入れ替えて起動し直します
 - 詳しくは [プライバシーポリシー](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html) と [利用規約](https://sync-overlay-server.syncoverlay.workers.dev/terms.html) を見てください
 
 ## しくみ
@@ -106,7 +106,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - 署名の承認（Approvers）：[kangourou-omis](https://github.com/kangourou-omis)
 - プライバシー：このアプリが外部へ送る情報は [プライバシーポリシー](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html) のとおりです（初回起動時に同意をいただきます）
 
-※ 署名は準備中です。署名済みの版が出るまでは、Windows やウイルス対策ソフトの警告が出ることがあります。
+※ 署名は準備中です。署名済みのバージョンが出るまでは、Windows やウイルス対策ソフトの警告が出ることがあります。
 
 ## 問い合わせ
 

@@ -263,16 +263,16 @@
     ));
   }
 
-  // アプリの版と、新しい版の確認(デスクトップアプリでだけ。古いアプリでは返事が来ないので出さない)
+  // アプリのバージョンと、新しいバージョンの確認(デスクトップアプリでだけ。古いアプリでは返事が来ないので出さない)
   function updateSection() {
     const u = SO.update.info;
     if (!u) return [];
     const sw = el("input", { type: "checkbox", class: "switch", checked: !!u.check, onchange: () => SO.update.setCheck(sw.checked) });
     return [
-      el("h4", { class: "secTitle" }, "アプリの版"),
-      el("p", { class: "muted note2" }, u.version ? `いまの版は ${u.current} です。新しい版 ${u.version} が出ています（ホームの左下から開けます）` : `いまの版は ${u.current} です。`),
-      el("label", { class: "opt" }, sw, el("div", {}, "起動したときに新しい版があるか確認する",
-        el("small", {}, "GitHub に最新版の番号を問い合わせます（送るのはアプリの版だけです）。ダウンロードや入れ替えは自動ではしません"))),
+      el("h4", { class: "secTitle verTitle" }, "アプリのバージョン", el("span", { class: "verNum" }, u.current)),
+      ...(u.version ? [el("p", { class: "muted note2" }, `新しいバージョン ${u.version} が出ています（ホームの左下から更新できます）`)] : []),
+      el("label", { class: "opt" }, sw, el("div", {}, "起動したときに新しいバージョンがあるか確認する",
+        el("small", {}, "GitHub に最新バージョンの番号を問い合わせます（送るのはアプリのバージョンだけです）。ダウンロードや入れ替えは自動ではしません"))),
     ];
   }
 
@@ -339,7 +339,7 @@
     if (vrLine.auto) vrLine.auto.checked = !!SO.vr.autoLaunch;
   });
 
-  // ---- 新しい版のお知らせ(ホーム左下) ----
+  // ---- 新しいバージョンのお知らせ(ホーム左下) ----
   function renderUpdate() {
     const u = SO.update.info, box = $("updateBox");
     const show = !!(u?.version && u.url);
@@ -355,16 +355,16 @@
       buttons = [];
     } else if (u.canInstall) {
       note = el("small", { class: p?.stage === "error" ? "upErr" : "muted", role: p?.stage === "error" ? "alert" : null },
-        p?.stage === "error" ? p.message : `いまの版は ${u.current} です。「更新する」を押すと、ダウンロードして入れ替え、アプリを起動し直します（マイリストや設定はそのまま残ります）`);
+        p?.stage === "error" ? p.message : `いまのバージョンは ${u.current} です。「更新する」を押すと、ダウンロードして入れ替え、アプリを起動し直します（マイリストや設定はそのまま残ります）`);
       buttons = [el("button", { class: "small primary", onclick: () => SO.update.install() }, p?.stage === "error" ? "もう一度" : "更新する"), openPage];
     } else {
       // 古いアプリ・書き込めない場所など: 手動で入れ替える
-      note = el("small", { class: "muted" }, `いまの版は ${u.current} です。ダウンロードして、展開したフォルダごと入れ替えてください（マイリストや設定はそのまま残ります）`);
+      note = el("small", { class: "muted" }, `いまのバージョンは ${u.current} です。ダウンロードして、展開したフォルダごと入れ替えてください（マイリストや設定はそのまま残ります）`);
       buttons = [el("button", { class: "small primary", onclick: () => window.open(u.url, "_blank", "noopener") }, "ダウンロードページを開く")];
     }
     box.replaceChildren(
-      el("div", { class: "upText" }, el("b", {}, `新しい版 ${u.version} があります`), note),
-      buttons.length ? el("div", { class: "upBtns" }, ...buttons) : null);
+      el("div", { class: "upText" }, el("b", {}, `新しいバージョン ${u.version} があります`), note),
+      ...(buttons.length ? [el("div", { class: "upBtns" }, ...buttons)] : [])); // null を渡すと「null」と表示されるので渡さない
     box.hidden = false;
     if (wasHidden && !$("home").hidden) SO.motion.pop(box);
   }
