@@ -35,7 +35,7 @@ VRChat などで雑談しながら、友だちと **YouTube の動画を同じ�
 
 ## はじめかた
 
-1. [Releases](../../releases) から `SyncOverlay-<バージョン>-win-x64.zip` をダウンロードして、好きな場所に展開します
+1. [Releases](../../releases) または [BOOTH](https://mempop.booth.pm/items/9502675)（無料）から `SyncOverlay-<バージョン>-win-x64.zip` をダウンロードして、好きな場所に展開します
 2. `SyncOverlay.exe` を起動します
    - 「Windows によって PC が保護されました」と出た場合は「詳細情報」→「実行」を押してください（コード署名の準備中のため出ます）
 3. 初回は名前とアイコンの色を決め、利用規約とプライバシーポリシーに同意します
@@ -154,7 +154,7 @@ The release build bundles .NET, so you don't need to install it.
 
 ## Getting started
 
-1. Download `SyncOverlay-<version>-win-x64.zip` from [Releases](../../releases) and extract it anywhere
+1. Download `SyncOverlay-<version>-win-x64.zip` from [Releases](../../releases) or [BOOTH](https://mempop.booth.pm/items/9502675) (free) and extract it anywhere
 2. Run `SyncOverlay.exe`
    - If Windows SmartScreen says "Windows protected your PC", click "More info" → "Run anyway" (code signing is in preparation)
 3. On first run, pick a name and icon color, and agree to the Terms of Use and Privacy Policy
@@ -168,7 +168,7 @@ The app UI is currently in Japanese only.
 
 - Mylists, history and settings are stored only on your PC (`%LOCALAPPDATA%\SyncOverlay`)
 - Friend data can be deleted from the settings screen, and is deleted automatically after one year of inactivity
-- On launch the app asks GitHub for the latest release number and shows a notice on the home screen if a newer version exists (it never downloads or replaces anything by itself; you can turn this off in the settings)
+- On launch the app asks GitHub for the latest release number and shows a notice on the home screen if a newer version exists (it never downloads or replaces anything by itself; you can turn this off in the settings). Pressing "Update" downloads the new release from GitHub Releases, verifies its SHA-256, replaces the files and restarts the app
 - See the [Privacy Policy](https://sync-overlay-server.syncoverlay.workers.dev/privacy.html) and [Terms of Use](https://sync-overlay-server.syncoverlay.workers.dev/terms.html) (Japanese)
 
 ## Architecture
